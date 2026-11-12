@@ -1194,7 +1194,7 @@ def test_batch_selection_ends_the_session_unit_the_prefill_budget_refused(
     scheduler.enable_plain_fallback = False
     scheduler.running_batch = ScheduleBatch(reqs=[], batch_is_full=False)
     scheduler.last_batch = None
-    scheduler.session_bridge = SimpleNamespace()
+    scheduler.session_bridge = SimpleNamespace(units_by_request_id={})
     scheduler.waiting_queue = [
         SimpleNamespace(
             rid=request_id,
