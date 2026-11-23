@@ -47,8 +47,11 @@ def stages() -> list[StageConfig]:
             # note (Junnan Li): Compiling every decode graph batch size adds minutes to startup.
             # note (wilsonzheng0327): the duplex thinker's engine builder serves no draft, so the
             # registry's default MiniCPM-o draft must stay off this stage.
+            # note (bianyutong): the thinker's own next-unit draft is speculative decoding too, so the same key keeps it off until a launch turns it on.
             engine=EngineArgs(
-                enable_torch_compile=False, disable_speculative_decoding=True
+                enable_torch_compile=False,
+                disable_speculative_decoding=True,
+                speculative_next_unit_draft=True,
             ),
         ),
         EngineStageConfig(
