@@ -16,8 +16,8 @@ from sglang_omni.model_runner.prefill_inputs import (
     OmniPrefillInputs,
     attach_omni_prefill_inputs,
 )
-from sglang_omni.models.dots_tts.flow_head import DotsFlowStep
-from sglang_omni.models.dots_tts.request_builders import (
+from sglang_omni.scheduling.dots_tts.flow_head import DotsFlowStep
+from sglang_omni.scheduling.dots_tts.request_builders import (
     DotsFlowResume,
     DotsTTSSGLangRequestData,
 )
@@ -27,7 +27,7 @@ from sglang_omni.scheduling.types import SchedulerRequest
 if TYPE_CHECKING:
     from sglang.srt.managers.scheduler import GenerationBatchResult
 
-    from sglang_omni.models.dots_tts.sglang_model import DotsTTSSGLangModel
+    from sglang_omni.scheduling.dots_tts.sglang_model import DotsTTSSGLangModel
 else:
     pass
 

@@ -16,8 +16,8 @@ import pytest
 import torch
 
 from sglang_omni.models.dots_tts.vocoder import DotsTTSStreamingVocoder
-from sglang_omni.models.dots_tts.vocoder_cuda_graph import DotsVocoderGraphRunner
-from sglang_omni.models.dots_tts.vocoder_slot_pool import DotsVocoderSlotPool
+from sglang_omni.scheduling.dots_tts.vocoder_cuda_graph import DotsVocoderGraphRunner
+from sglang_omni.scheduling.dots_tts.vocoder_slot_pool import DotsVocoderSlotPool
 from sglang_omni.pipeline.stage.stream_queue import StreamItem
 from sglang_omni.scheduling.message import IncomingMessage
 from sglang_omni.scheduling.streaming_vocoder import vocoder_decode_stream_priority

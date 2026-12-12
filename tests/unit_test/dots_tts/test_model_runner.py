@@ -12,8 +12,8 @@ import torch
 from torch import nn
 
 from sglang_omni.model_runner.prefill_inputs import get_omni_prefill_inputs
-from sglang_omni.models.dots_tts.flow_head import DotsFlowStep
-from sglang_omni.models.dots_tts.model_runner import DotsTTSModelRunner
+from sglang_omni.scheduling.dots_tts.flow_head import DotsFlowStep
+from sglang_omni.scheduling.dots_tts.model_runner import DotsTTSModelRunner
 
 
 def make_runner() -> DotsTTSModelRunner:
@@ -344,7 +344,7 @@ def test_dots_post_decode_resolve_applies_batched_eos_finish() -> None:
 
     with pytest.MonkeyPatch.context() as patcher:
         patcher.setattr(
-            "sglang_omni.models.dots_tts.model_runner.FINISH_MATCHED_TOKEN",
+            "sglang_omni.scheduling.dots_tts.model_runner.FINISH_MATCHED_TOKEN",
             lambda token_id: (finished_token, token_id),
         )
         runner.post_decode(result, object(), object(), requests)
@@ -403,7 +403,7 @@ def test_dots_post_decode_resolve_uses_step_finished_for_single_request() -> Non
 
     with pytest.MonkeyPatch.context() as patcher:
         patcher.setattr(
-            "sglang_omni.models.dots_tts.model_runner.FINISH_MATCHED_TOKEN",
+            "sglang_omni.scheduling.dots_tts.model_runner.FINISH_MATCHED_TOKEN",
             lambda token_id: (finished_token, token_id),
         )
         runner.post_decode(result, object(), object(), [request])
