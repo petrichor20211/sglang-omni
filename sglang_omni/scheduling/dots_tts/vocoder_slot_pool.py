@@ -169,6 +169,11 @@ class DotsVocoderSlotPool:
         self.lstm_h, self.lstm_c = self.arena.lstm_h, self.arena.lstm_c
         self.incremental = runner
 
+    def slot_bytes(self) -> int:
+        return (
+            self.lstm_h.nbytes + self.lstm_c.nbytes + self.window.nbytes
+        ) // self.num_slots
+
     @property
     def device(self) -> torch.device:
         return self.window.device
