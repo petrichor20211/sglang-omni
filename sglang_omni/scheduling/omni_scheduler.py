@@ -2990,6 +2990,16 @@ class OmniScheduler(Generic[RequestDataT]):
 
     def emit_request_error(self, request_id: str, error: Exception) -> None:
         unit = self.active_session_unit(request_id)
+        if unit is not None and unit.waiting_request_id is not None:
+            # The continuation already answered its own append. Only the next append is waiting.
+            request_id = unit.waiting_request_id
+            unit.waiting_request_id = None
+            if request_id not in self.deferred_request_payloads:
+                return
+            else:
+                self.abort(request_id)
+        else:
+            pass
         if not self.is_entry_rank or (unit is not None and unit.is_draft):
             return
         else:
@@ -4164,6 +4174,10 @@ class OmniScheduler(Generic[RequestDataT]):
                     rid,
                     status="error" if terminal_error is not None else "success",
                 )
+                if terminal_error is not None:
+                    self.emit_request_error(rid, terminal_error)
+                else:
+                    pass
                 abort_cleanup_needed = self.close_completed_request(req)
                 data.prefill_input_embeds = None
                 data.decode_input_embeds = None
@@ -4175,10 +4189,6 @@ class OmniScheduler(Generic[RequestDataT]):
 
             if terminal_error is not None:
                 self.first_emit_done.discard(rid)
-                if session_unit is None or not session_unit.is_draft:
-                    self.emit_request_error(rid, terminal_error)
-                else:
-                    pass
                 continue
             else:
                 pass
