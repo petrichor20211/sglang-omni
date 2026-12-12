@@ -1731,6 +1731,21 @@ class OmniScheduler(Generic[RequestDataT]):
                 and payload.request_id in bridge.units_by_request_id
             )
         else:
+            session = bridge.sessions.get(operation.session_identity.id)
+            if (
+                session is not None
+                and session.session_identity == operation.session_identity
+                and session.unit is not None
+                and session.unit.is_continuation
+            ):
+                if session.unit.waiting_request_id in self.deferred_request_payloads:
+                    raise ValueError("session already has a pending append")
+                else:
+                    session.unit.waiting_request_id = payload.request_id
+                    self.deferred_request_payloads[payload.request_id] = payload
+                    return False
+            else:
+                pass
             unit = bridge.accept(payload, operation)
             chunk = unit.chunk
             is_empty_eos = (
@@ -3740,6 +3755,25 @@ class OmniScheduler(Generic[RequestDataT]):
                     messages = self.stream_output_builder(
                         rid, sched_req.data, req_output
                     )
+                elif (
+                    session_unit is not None
+                    and len(session_unit.stages) > 1
+                    and not session_unit.is_continuation
+                ):
+                    assert bridge is not None
+                    early_result = bridge.adapter.early_result(
+                        session_unit.session_identity, sched_req.data
+                    )
+                    if early_result is not None:
+                        session_unit.is_continuation = True
+                        step_messages.append(
+                            OutgoingMessage(
+                                request_id=rid, type="result", data=early_result
+                            )
+                        )
+                    else:
+                        pass
+                    continue
                 else:
                     continue
                 messages = list(messages)
@@ -4106,7 +4140,10 @@ class OmniScheduler(Generic[RequestDataT]):
                 else:
                     bridge = self.session_bridge
                     assert bridge is not None
-                    result = bridge.result(session_unit, data)
+                    if session_unit.is_continuation:
+                        bridge.adapter.finish_continuation(data)
+                    else:
+                        result = bridge.result(session_unit, data)
             except Exception as exc:
                 terminal_error = exc
                 logger.exception(
