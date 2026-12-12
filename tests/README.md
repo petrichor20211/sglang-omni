@@ -179,6 +179,7 @@ tests/
     │   ├── test_export.py
     │   ├── test_perception.py
     │   ├── test_talker.py
+    │   ├── test_talker_utils.py
     │   └── test_thinker.py
     ├── personaplex/
     │   ├── test_code2wav_stream.py
