@@ -250,7 +250,7 @@ sgl-omni serve \
   --port 8080
 ```
 
-The WebSocket at `/v1/realtime` accepts 16 kHz mono PCM16 in 80 ms (1,280-sample) units and streams 48 kHz mono PCM16 speech with text deltas and `sglang.unit.done` receipts. Ending input pads any trailing partial unit with silence. Clients may pass `session.instructions`, a packaged `voice` (when bundled with `--voices-dir`), or a custom `session.sglang.reference_audio` PCM16 WAV clip in `session.update`. `sgl-omni serve` exposes `/v1/realtime` only; applications needing AmphionLive's native `/ws/amphionlive` (`livecode.pcm.v1`) endpoint wire `mount_amphion_ws` or `create_amphion_ws_app` from `sglang_omni.models.amphionlive.amphion_ws` manually.
+The WebSocket at `/v1/realtime` accepts 16 kHz mono PCM16 in 80 ms (1,280-sample) units and streams 48 kHz mono PCM16 speech with text deltas and `sglang.unit.done` receipts. Ending input pads any trailing partial unit with silence. Clients may pass `session.instructions`, a packaged `voice` (when bundled with `--voices-dir`), or a custom `session.sglang.reference_audio` PCM16 WAV clip in `session.update`.
 
 ### Turn-Based: Qwen3-Omni
 

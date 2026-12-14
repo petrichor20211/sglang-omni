@@ -979,11 +979,11 @@ that happened to contain an older version of the test.
   covering streaming Nemotron FastConformer framing, batched audio-text fusion
   and barge-in yield head, 9B hybrid and 4B/1.7B dense CUDA graph policies,
   native Dots.TTS DiT/vocoder equivalence, pipeline config registration, and
-  `/v1/realtime` + `/ws/amphionlive` adapters. Non-accelerator tests run on CPU
+  the `/v1/realtime` adapter. Non-accelerator tests run on CPU
   without model weights (`test_thinker.py` requires SGLang); the synthetic-weights
   dense CUDA graph replay test is marked `accelerator`, and optional real-checkpoint
   parity tests are marked `accelerator`, `benchmark`, and `serial`. Live
-  multi-process server equivalence lives in `test_model/test_amphionlive_realtime.py`.
+  multi-process server smoke coverage lives in `test_model/test_amphionlive_realtime.py`.
 
 - `unit_test/nemotron_voicechat/`: NemotronLabs VoiceChat request frame-count
   contract (thinker tokens vs talker steps), streaming code2wav equivalence

@@ -2,14 +2,14 @@
 
 [AmphionLive-1.0](https://github.com/AmphionTeam/AmphionLive) ([technical report](https://arxiv.org/abs/2612.13684)) is an open-source native full-duplex voice interaction model family from [AmphionTeam](https://huggingface.co/AmphionLive). Every **80 ms** (12.5 Hz, 1,280 samples at 16 kHz), the model listens continuously while speaking, decides when to speak or yield on user barge-in, calls tools or delegates tasks, and synthesizes 48 kHz streaming speech.
 
-SGLang-Omni serves AmphionLive-1.0 as a self-contained three-stage streaming pipeline (`Perception -> Thinker -> Talker`) over `/v1/realtime`. An optional `/ws/amphionlive` (`livecode.pcm.v1`) adapter is also provided in `sglang_omni.models.amphionlive.amphion_ws` for manual wiring with the [AmphionLive harness](https://github.com/AmphionTeam/AmphionLive).
+SGLang-Omni serves AmphionLive-1.0 as a self-contained three-stage streaming pipeline (`Perception -> Thinker -> Talker`) over `/v1/realtime`.
 
 ```text
 16 kHz PCM16 (80 ms frames)
   -> Perception (streaming cache-aware Nemotron FastConformer)
   -> Thinker (SGLang Qwen3.5 Hybrid 9B or Qwen3 Dense 4B / 1.7B + batched fusion and yield head)
   -> Talker (native Dots.TTS streaming LLM + 10-step DiT ODE + cached 48 kHz vocoder)
-  -> 48 kHz PCM16 + full-duplex control events (/v1/realtime and /ws/amphionlive)
+  -> 48 kHz PCM16 + full-duplex control events (/v1/realtime)
 ```
 
 | Checkpoint | Backbone | Config template | Default `max_sessions` |
@@ -82,8 +82,6 @@ To talk to the server in a browser, launch the realtime playground:
 python playground/realtime/app.py --api-base http://127.0.0.1:8080 --port 8090
 ```
 
-`sgl-omni serve --enable-realtime` exposes `/v1/realtime` only and does not auto-mount `/ws/amphionlive`. For clients using AmphionLive's native `livecode.pcm.v1` protocol (such as the [AmphionLive coding-agent harness](https://github.com/AmphionTeam/AmphionLive)), wire `mount_amphion_ws(app, client=client, pipeline_config=pipeline_config)` or `create_amphion_ws_app(client=client, pipeline_config=pipeline_config)` from `sglang_omni.models.amphionlive.amphion_ws` manually.
-
 ## Common options
 
 Pipeline settings can be set in YAML or overridden on the `sgl-omni serve` command line:
@@ -102,7 +100,7 @@ Pipeline settings can be set in YAML or overridden on the `sgl-omni serve` comma
 
 ## Known limitations
 
-- **Realtime-only endpoint.** `sgl-omni serve --enable-realtime` exposes `/v1/realtime` only; `/v1/chat/completions` and `/v1/audio/speech` are not supported, and `/ws/amphionlive` requires manual app wiring via `mount_amphion_ws` or `create_amphion_ws_app`.
+- **Realtime-only endpoint.** `sgl-omni serve --enable-realtime` exposes `/v1/realtime` only; `/v1/chat/completions` and `/v1/audio/speech` are not supported.
 - **Exported bundle layout.** The pipeline expects a verified export bundle containing `amphionlive.json` and `duplex_heads.safetensors` produced by `scripts/export_amphionlive.py`.
 - **Session length and KV budget.** By default the Thinker allocates `max(16384, max_sessions * 4096)` KV positions (~5.4 minutes per concurrent call at full `max_sessions` occupancy at 12.5 Hz, and up to ~21.8 minutes for a single session) to preserve GPU memory for colocated Perception and Talker stages. Increase `--thinker.engine.max_total_tokens` for longer full-occupancy calls; sliding-window / session continuation for unbounded calls is planned in a follow-up PR.
 - **Vocoder tail.** At the end of a reply, the Talker releases the vocoder slot without flushing its tail to match the frame alignment of the AmphionLive reference decoder.

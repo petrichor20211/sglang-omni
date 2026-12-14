@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Model-level live AmphionLive-1.0 test over /v1/realtime and /ws/amphionlive."""
+"""Model-level live AmphionLive-1.0 test over /v1/realtime."""
 
 from __future__ import annotations
 
@@ -19,7 +19,6 @@ import websockets
 from pydantic import JsonValue
 
 from sglang_omni.client.client import Client
-from sglang_omni.models.amphionlive.amphion_ws import FRAME_BYTES, mount_amphion_ws
 from sglang_omni.models.amphionlive.config import (
     AmphionLive4BPipelineConfig,
     AmphionLive9BPipelineConfig,
@@ -41,10 +40,7 @@ from sglang_omni.pipeline.mp_runner import MultiProcessPipelineRunner
 from sglang_omni.serve.openai_api import create_app
 from tests.unit_test.fixtures.accelerator import require_cuda
 
-PATCH_DURATION_MS = 160
-PATCH_BYTES_48K = (
-    OUTPUT_SAMPLE_RATE_HZ * PATCH_DURATION_MS // 1000 * PCM16_BYTES_PER_SAMPLE
-)
+FRAME_BYTES = FRAME_SAMPLES * PCM16_BYTES_PER_SAMPLE
 
 
 def load_pcm16_16khz_input(wav_path: Path | None) -> bytes:
@@ -81,7 +77,7 @@ def allocate_loopback_port() -> int:
 @pytest.mark.accelerator
 @pytest.mark.benchmark
 @pytest.mark.serial
-def test_live_pipeline_dual_protocol_equivalence() -> None:
+def test_live_pipeline_realtime_stream() -> None:
     require_cuda()
     model_dir_env = os.environ.get("AMPHIONLIVE_E2E_MODEL_DIR")
     if not model_dir_env or not Path(model_dir_env).is_dir():
@@ -135,12 +131,6 @@ def test_live_pipeline_dual_protocol_equivalence() -> None:
                 model_name="amphionlive-live",
                 enable_realtime=True,
                 realtime_deployment=create_realtime_deployment(client, pipeline_config),
-            )
-            mount_amphion_ws(
-                app,
-                client=client,
-                pipeline_config=pipeline_config,
-                path="/ws/amphionlive",
             )
             server = uvicorn.Server(
                 uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning")
@@ -274,64 +264,9 @@ def test_live_pipeline_dual_protocol_equivalence() -> None:
 
             assert len(completed_unit_ids) == total_frames + 1
 
-            amphion_text_parts: list[str] = []
-            amphion_audio = bytearray()
-            amphion_yield_count = 0
-
-            async with websockets.connect(
-                f"ws://127.0.0.1:{port}/ws/amphionlive",
-                max_size=8 * 1024 * 1024,
-            ) as websocket:
-                await websocket.send(
-                    json.dumps(
-                        {
-                            "type": "session.start",
-                            "mode": "qa",
-                            "voice": "serena",
-                        }
-                    )
-                )
-                ready = json.loads(await websocket.recv())
-                assert ready["type"] == "session.ready"
-                assert ready["output_sample_rate"] == OUTPUT_SAMPLE_RATE_HZ
-
-                async def send_all_frames() -> None:
-                    for frame_index in range(total_frames):
-                        await websocket.send(
-                            clipped_pcm[
-                                frame_index
-                                * FRAME_BYTES : (frame_index + 1)
-                                * FRAME_BYTES
-                            ]
-                        )
-                    await websocket.send(json.dumps({"type": "session.end"}))
-
-                sender_task = asyncio.create_task(send_all_frames())
-                try:
-                    async for raw_message in websocket:
-                        if isinstance(raw_message, bytes):
-                            amphion_audio.extend(raw_message)
-                        else:
-                            event = json.loads(raw_message)
-                            assert event["type"] != "error", event
-                            if event["type"] == "reply.text":
-                                amphion_text_parts.append(event["delta"])
-                            elif event["type"] == "yield":
-                                amphion_yield_count += 1
-                            else:
-                                pass
-                finally:
-                    await sender_task
-
             realtime_transcript = "".join(realtime_text_parts)
-            amphion_transcript = "".join(amphion_text_parts)
             assert realtime_transcript.strip()
-            assert amphion_transcript == realtime_transcript
-            assert amphion_yield_count == realtime_yield_count
             assert len(realtime_audio) > 0
-            assert len(amphion_audio) > 0
-            # Stochastic DiT ODE initial noise can shift lead silence trim by up to one 160 ms patch.
-            assert abs(len(amphion_audio) - len(realtime_audio)) <= PATCH_BYTES_48K
         finally:
             if server is not None:
                 server.should_exit = True
