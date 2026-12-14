@@ -11,7 +11,7 @@ This integration brings AmphionLive-1.0 into SGLang-Omni as a self-contained 3-s
   -> Stage 0: Perception (streaming cache-aware Nemotron FastConformer)
   -> Stage 1: Thinker (SGLang Qwen3.5 Hybrid 9B or Qwen3 Dense 4B/1.7B + Batched Fusion/Yield)
   -> Stage 2: Talker (native Dots.TTS streaming LLM + 10-step DiT ODE + cached 48 kHz vocoder)
-  -> 48 kHz PCM16 + full-duplex control events (/v1/realtime)
+  -> 48 kHz PCM16 + full-duplex control events (/ws/amphionlive & Realtime API)
 ```
 
 ## Architecture and Key Optimizations
@@ -26,7 +26,7 @@ This integration brings AmphionLive-1.0 into SGLang-Omni as a self-contained 3-s
 | `fusion.py` | Batched audio-text fusion projection and sliding-window barge-in yield head |
 | `thinker.py` | SGLang-backed Thinker runner, custom `AmphionLiveQwen35ForCausalLM` (9B hybrid) and `AmphionLiveQwen3ForCausalLM` (4B/1.7B dense), full CUDA Graph replay |
 | `talker.py`, `native_talker.py`, `talker_async.py` & `talker_utils.py` | Asynchronous Dots.TTS stage that runs each reply as a streaming session of the shared `sglang_omni/models/dots_tts/` engine (SGLang backbone, batched flow tail, slot-pooled streaming vocoder) |
-| `realtime.py` | `/v1/realtime` WebSocket adapter |
+| `amphion_ws.py` & `realtime.py` | Drop-in `/ws/amphionlive` (`livecode.pcm.v1`) and Realtime WebSocket adapters |
 
 ### 2. 9B Hybrid 1-Token Full CUDA Graph (`thinker.py`)
 
