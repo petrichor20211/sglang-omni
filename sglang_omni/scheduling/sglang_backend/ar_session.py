@@ -39,13 +39,20 @@ from sglang_omni.scheduling.message import OutgoingMessage
 from sglang_omni.scheduling.sglang_backend.history_cut import (
     DraftSessionKV,
     HistoryCut,
-    LayerKVCache,
+    KeyPositionShifter,
+    NeoxKeyPositionShifter,
     RetainedKV,
     SessionRows,
+    attention_kv_cache,
     cut_retained_kv,
     cut_token_ids,
     retained_history_length,
     truncate_kv_row,
+    session_kv_pools,
+)
+from sglang_omni.scheduling.sglang_backend.history_cut_kernels import (
+    LayerKVCache,
+    warmup_neox_kv_cut_kernel,
 )
 from sglang_omni.scheduling.sglang_backend.request_data import (
     EmbeddingSpan,
@@ -255,17 +262,32 @@ class ARSessionAdapter:
         history_length: int,
         history_capacity: int,
     ) -> HistoryCut | None:
-        """Choose whole units of retained history to drop before this unit joins the session.
-
-        history_length tokens come ahead of the unit now; it can still finish with at most history_capacity of them.
-        """
+        """Select whole units to drop, leaving auxiliary history unchanged until on_history_cut."""
         return None
+
+    def on_history_cut(
+        self, session_identity: SessionIdentity, cut: HistoryCut
+    ) -> None:
+        pass
+
+    def check_retained_kv_state(
+        self,
+        session_identity: SessionIdentity,
+        *,
+        history_cut: HistoryCut | None,
+        has_retained_kv: bool,
+    ) -> None:
+        """Refuse a unit before any session edit when its retained history cannot be rebuilt without the KV it lost."""
 
     def shift_key_positions(
         self, keys: torch.Tensor, distances: torch.Tensor
     ) -> torch.Tensor:
         """Re-encode each cached key distances[i] positions earlier, in its dtype."""
         raise NotImplementedError
+
+    def key_position_shifter(self) -> KeyPositionShifter:
+        """Return a NeoxKeyPositionShifter to enable the fused path."""
+        return self.shift_key_positions
 
     def early_result(
         self, session_identity: SessionIdentity, request_data: SGLangARRequestData
@@ -353,6 +375,7 @@ class ARSessionBridge:
         self.sessions: dict[str, BridgeSession] = {}
         self.units_by_request_id: dict[str, SessionUnit] = {}
         self.cancelling_request_id: str | None = None
+        self.has_cut_since_last_drain = False
 
     def drain(self) -> None:
         self.bridge_scheduler.synchronize_launched_decode()
@@ -589,6 +612,14 @@ class ARSessionBridge:
             history_cut = self.adapter.plan_history_cut(
                 unit.session_identity, request_data, history_length, history_capacity
             )
+        record = self.bridge_scheduler.tree_cache.session_records().get(
+            native_session.session_id
+        )
+        self.adapter.check_retained_kv_state(
+            unit.session_identity,
+            history_cut=history_cut,
+            has_retained_kv=record is not None and record.holds_kv,
+        )
         if history_cut is not None:
             self.drop_history(session, native_session, history_cut)
             history_length -= history_cut.length
@@ -673,27 +704,27 @@ class ARSessionBridge:
             pass
         self.adapter.bind_request(unit.session_identity, request_data, unit)
 
+    def warmup_history_cut(self) -> bool:
+        """Warm every Neox pool before checking whether all launches succeeded."""
+        pools = session_kv_pools(
+            attention_kv_cache(
+                self.bridge_scheduler.token_to_kv_pool_allocator.get_kvcache()
+            ),
+            self.adapter.key_position_shifter(),
+            self.draft_kv,
+        )
+        warmed_results = [
+            warmup_neox_kv_cut_kernel(pool, shifter.cos_sin_cache)
+            for pool, shifter in pools
+            if isinstance(shifter, NeoxKeyPositionShifter)
+        ]
+        return bool(warmed_results) and all(warmed_results)
+
     def drop_history(
         self, session: BridgeSession, native_session: Session, cut: HistoryCut
     ) -> None:
-        """Drop the cut from an idle session's ids, KV and embedding spans; later positions move down."""
-        cut_token_ids(native_session, cut)
-        record = self.bridge_scheduler.tree_cache.session_records().get(
-            native_session.session_id
-        )
-        # note (0xtoward): After an abort the session holds no KV, and the next unit re-prefills the shortened ids.
-        if record is not None and record.holds_kv:
-            cut_retained_kv(
-                self.bridge_scheduler.tree_cache,
-                self.bridge_scheduler.token_to_kv_pool_allocator.get_kvcache(),
-                record,
-                cut,
-                self.adapter.shift_key_positions,
-                draft_kv=self.draft_kv,
-            )
-        else:
-            pass
-        session.embedding_spans = [
+        """Commit an idle session's history cut after checking spans and both KV pools."""
+        kept_spans = [
             EmbeddingSpan(
                 start=cut.new_position(span.start),
                 end=cut.new_position(span.end),
@@ -702,12 +733,29 @@ class ARSessionBridge:
             for span in session.embedding_spans
             if not cut.drops(span.start, span.end)
         ]
+        rows = self.bridge_scheduler.tree_cache
+        record = rows.session_records().get(native_session.session_id)
+        if record is None or not record.holds_kv:
+            # note (0xtoward): After an abort the next unit re-prefills the shortened ids.
+            cut_token_ids(native_session, cut)
+        else:
+            cut_retained_kv(
+                rows,
+                attention_kv_cache(
+                    self.bridge_scheduler.token_to_kv_pool_allocator.get_kvcache()
+                ),
+                record,
+                cut,
+                self.adapter.key_position_shifter(),
+                draft_kv=self.draft_kv,
+                native_session=native_session,
+            )
+        session.embedding_spans = kept_spans
+        self.adapter.on_history_cut(session.session_identity, cut)
+        self.has_cut_since_last_drain = True
         logger.info(
-            "Session %s: dropped %d history tokens in %d ranges, %d kept",
-            native_session.session_id,
-            cut.length,
-            len(cut.ranges),
-            native_session.committed_origin_len,
+            f"Session {native_session.session_id} dropped {cut.length} history tokens "
+            f"in {len(cut.ranges)} ranges, {native_session.committed_origin_len} kept"
         )
 
     def release_append_unit(self, request_id: str) -> None:

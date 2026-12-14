@@ -27,6 +27,7 @@ from sglang_omni.models.amphionlive.config import (
     AmphionLive4BPipelineConfig,
     AmphionLive9BPipelineConfig,
     AmphionLive17BPipelineConfig,
+    AmphionLiveContextWindowConfig,
     AmphionLivePipelineConfig,
 )
 from sglang_omni.models.amphionlive.perception import PerceptionHooks
@@ -56,11 +57,13 @@ from sglang_omni.models.amphionlive.spec import (
     SessionPromptLayout,
 )
 from sglang_omni.models.amphionlive.talker_utils import resolve_voice_path
+from sglang_omni.models.amphionlive.thinker import DEFAULT_CONTEXT_LENGTH
 from sglang_omni.models.amphionlive.thinker import (
     AmphionLiveSessionState as ThinkerSessionState,
 )
 from sglang_omni.models.amphionlive.thinker import (
     AmphionLiveThinkerAdapter,
+    TurnCursorState,
     checked_tool_call,
 )
 from sglang_omni.models.registry import PIPELINE_CONFIG_REGISTRY
@@ -684,6 +687,8 @@ def test_realtime_function_output_reaches_thinker_once() -> None:
     tokenizer = MinimalChatTokenizer()
     thinker = object.__new__(AmphionLiveThinkerAdapter)
     thinker.scheduler = None
+    thinker.context_window = AmphionLiveContextWindowConfig(sliding_window_mode="off")
+    thinker.context_length = DEFAULT_CONTEXT_LENGTH
     thinker.layout = SessionPromptLayout(
         tokenizer,
         FrontendContract(
@@ -699,16 +704,15 @@ def test_realtime_function_output_reaches_thinker_once() -> None:
         mode="delegation",
         decode_preset=DecodePresetSpec(),
         system_ids=[1],
-        prev_token_id=0,
-        is_idle_paused=True,
+        cursor=TurnCursorState(prev_token_id=0, is_idle_paused=True),
         force_result_frames=1,
     )
     thinker.states = {identity: state}
     assert thinker.prepare_unit(identity, insert, payload).bypass_generation
-    assert state.pending_inserts == [
+    assert state.cursor.pending_inserts == [
         tokenizer(f"<|im_start|>tool\n{output}<|im_end|>").input_ids
     ]
-    assert not state.is_idle_paused and state.result_wait_frames == 0
+    assert not state.cursor.is_idle_paused and state.cursor.result_wait_frames == 0
 
 
 @pytest.mark.asyncio
