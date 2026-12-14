@@ -94,7 +94,7 @@ Pipeline settings can be set in YAML or overridden on the `sgl-omni serve` comma
 | `default_voice` | `serena` | Default packaged voice when a session omits `voice` and `reference_audio`. |
 | `default_mode` | `qa` | Default session mode: `qa` (voice Q&A) or `delegation` (tool calling and coding-agent delegation). |
 | `default_prompt_language` | `en` | Default system prompt language (`en` or `zh`). |
-| `output_sample_rate_hz` | `48000` | Talker output sample rate (`48000` for `native_dots`, `24000` for `flash_tts`). |
+| `output_sample_rate_hz` | `48000` | Talker output sample rate. |
 | `enable_cuda_graph` | `true` | Enables 1-token hybrid decode CUDA graphs on 9B, dense prefill CUDA graphs on 4B/1.7B, and compiled DiT CUDA graphs in the Talker. |
 | `stages.<stage>.gpu` | `0` | Per-stage GPU placement; set `stages.talker.gpu: 1` to split Talker onto a dedicated GPU. |
 

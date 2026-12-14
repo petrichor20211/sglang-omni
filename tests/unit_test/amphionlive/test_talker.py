@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import base64
-import json
 import logging
 import math
 import multiprocessing
@@ -16,7 +15,6 @@ from pathlib import Path
 from typing import Protocol
 from unittest.mock import MagicMock, Mock, patch
 
-import httpx
 import pytest
 import torch
 import torch.nn.functional as F
@@ -27,10 +25,6 @@ from sglang_omni.models.amphionlive.config import (
     THINKER_STAGE,
     AmphionLiveDecodeConfig,
     AmphionLivePipelineConfig,
-)
-from sglang_omni.models.amphionlive.flash_talker import (
-    HttpFlashTtsSynthesizer,
-    PluggableFlashTalkerBackend,
 )
 from sglang_omni.models.amphionlive.native_talker import (
     AmphionLiveVoiceCache,
@@ -70,7 +64,6 @@ from sglang_omni.proto.session import (
     SessionOperation,
     TimedChunk,
 )
-from sglang_omni.proto.streams import CONTROL, INTERRUPT
 from sglang_omni.scheduling.message import IncomingMessage, OutgoingMessage
 from sglang_omni.scheduling.omni_scheduler import (
     _FAILED_BATCH_RESULT as FAILED_BATCH_RESULT,
@@ -95,26 +88,6 @@ def cosine_similarity_flat(first: torch.Tensor, second: torch.Tensor) -> float:
             first.reshape(1, -1).float(), second.reshape(1, -1).float(), dim=-1
         ).item()
     )
-
-
-class DeterministicFlashSynthesizer:
-    """Deterministic tone synthesizer used to test PluggableFlashTalkerBackend and TalkerHooks."""
-
-    sample_rate_hz: int = 24000
-
-    def __init__(self) -> None:
-        self.calls: list[tuple[str, str]] = []
-
-    def synthesize(
-        self,
-        text: str,
-        voice: str,
-        voice_sample_pcm16: bytes | str | None,
-    ) -> torch.Tensor:
-        self.calls.append((text, voice))
-        sample_count = int(self.sample_rate_hz * 0.32)
-        t = torch.arange(sample_count, dtype=torch.float32) / self.sample_rate_hz
-        return 0.25 * torch.sin(2.0 * math.pi * 440.0 * t)
 
 
 @pytest.mark.parametrize(
@@ -175,96 +148,6 @@ def test_lead_silence_trimmer_respects_160ms_budget_and_20ms_preroll() -> None:
     assert trimmed is not None
     expected_cut = 3000 - DOTS_SAMPLE_RATE_HZ // 50
     assert trimmed.numel() == onset_patch.numel() - expected_cut
-
-
-def test_flash_talker_hooks_contract_and_instant_yield_abort() -> None:
-    synth = DeterministicFlashSynthesizer()
-    backend = PluggableFlashTalkerBackend(
-        synthesizer=synth,
-        output_sample_rate_hz=48000,
-        default_voice="serena",
-    )
-    hooks = TalkerHooks(backend, default_voice="serena")
-    session_id = SessionIdentity(id="flash-s1", open_index=0)
-    hooks.open(session_id, OmniRequest(inputs=None, params={"voice": "vivian"}))
-
-    emitted: list[TimedChunk] = []
-
-    def collect_chunk(chunk: TimedChunk) -> None:
-        emitted.append(chunk)
-
-    context = SessionContext(
-        session_identity=session_id,
-        cancelled=threading.Event(),
-        emit=collect_chunk,
-    )
-
-    first_payload = StagePayload(
-        request_id="req-1",
-        request=OmniRequest(inputs=None, params={}),
-        data={
-            "frame_index": 0,
-            "eos": False,
-            "reply_id": 1,
-            "reply_started": True,
-            "reply_forced": False,
-            "reply_text_delta": "Hello 2025! ",
-            "reply_text": "Hello 2025! ",
-            "reply_finished": False,
-            "yield_fired": False,
-            "yield_prob": 0.01,
-            "tool_calls": [],
-            "micro_timings": {"thinker_step_ms": 12.0},
-        },
-    )
-    result_one = hooks.append(
-        TimedChunk("audio", 0.0, 80.0, 0, b"", format="pcm16", eos=False, turn=1),
-        first_payload,
-        context,
-    )
-    assert len(emitted) == 1
-    assert emitted[0].format == AMPHIONLIVE_OUTPUT_FORMAT
-    assert isinstance(result_one.data, dict)
-    assert result_one.data["output_sample_rate_hz"] == 48000
-    assert len(result_one.data["pcm_patches"]) == 1
-    assert synth.calls == [("Hello twenty twenty-five!", "vivian")]
-    assert "vocoder_ms" in result_one.data["micro_timings"]
-    assert result_one.data["micro_timings"]["thinker_step_ms"] == 12.0
-
-    yield_payload = StagePayload(
-        request_id="req-2",
-        request=OmniRequest(inputs=None, params={}),
-        data={
-            "frame_index": 1,
-            "eos": False,
-            "reply_id": 1,
-            "reply_started": False,
-            "reply_text_delta": "",
-            "reply_text": "Hello 2025! ",
-            "reply_finished": True,
-            "yield_fired": True,
-            "yield_prob": 0.91,
-            "tool_calls": [],
-            "micro_timings": {},
-        },
-    )
-    result_two = hooks.append(
-        TimedChunk("audio", 80.0, 80.0, 1, b"", format="pcm16", eos=False, turn=1),
-        yield_payload,
-        context,
-    )
-    assert isinstance(result_two.data, dict)
-    assert result_two.data["reply_done_reason"] == "yield"
-    assert result_two.data["pcm_patches"] == []
-    assert hooks.usage(session_id).bytes == 0
-
-    hooks.control(
-        session_id,
-        TimedChunk(
-            CONTROL, 160.0, 0.0, 2, {"type": INTERRUPT}, format=INTERRUPT, turn=1
-        ),
-    )
-    hooks.close(session_id)
 
 
 def require_model_dir(env_name: str) -> Path:
@@ -1548,26 +1431,6 @@ def test_async_talker_speaking_tracks_post_im_end_and_run_ahead_playout() -> Non
     finally:
         hooks.close(identity)
         backend.shutdown()
-
-
-def test_http_flash_tts_synthesizer_encodes_bytes_reference() -> None:
-    """A raw PCM16 voice sample was dropped from the Flash TTS request, so the server spoke in its default voice."""
-    posted_bodies: list[dict[str, str]] = []
-
-    def handle_request(request: httpx.Request) -> httpx.Response:
-        posted_bodies.append(json.loads(request.content))
-        return httpx.Response(200, content=b"\x00\x00\xff\x7f")
-
-    synthesizer = HttpFlashTtsSynthesizer("http://flash-tts.test")
-    synthesizer.client = httpx.Client(transport=httpx.MockTransport(handle_request))
-    voice_sample = b"\x01\x02\x03\x04"
-    waveform = synthesizer.synthesize("Hello.", "serena", voice_sample)
-
-    assert waveform.numel() == 2
-    [body] = posted_bodies
-    reference_audio = body["reference_audio_base64"]
-    assert isinstance(reference_audio, str)
-    assert base64.b64decode(reference_audio) == voice_sample
 
 
 def test_async_talker_eos_drain_nonblocking_across_sessions() -> None:

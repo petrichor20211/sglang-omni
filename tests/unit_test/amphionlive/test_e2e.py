@@ -27,7 +27,6 @@ from sglang_omni.models.amphionlive.config import (
     AmphionLive4BPipelineConfig,
     AmphionLive9BPipelineConfig,
     AmphionLive17BPipelineConfig,
-    AmphionLiveFlashTTSPipelineConfig,
     AmphionLivePipelineConfig,
 )
 from sglang_omni.models.amphionlive.perception import PerceptionHooks
@@ -409,8 +408,8 @@ def receive_realtime_until(
     return collected
 
 
-def test_model_registration_and_flash_talker_without_dots_tts() -> None:
-    """A missing native speech package must not prevent registration or Flash TTS startup."""
+def test_model_registration_without_dots_tts() -> None:
+    """A missing native speech package must not prevent registration."""
     program = """
 import sys
 from unittest.mock import patch
@@ -431,10 +430,6 @@ with patch.object(compat, "import_dots_tts", side_effect=AssertionError("early d
     SGLModelRunner.register_omni_model(SGLModelRunner)
     assert ModelRegistry.models["DotsTTSForConditionalGeneration"] is DotsTTSSGLangModel
     assert PIPELINE_CONFIG_REGISTRY.get_config("AmphionLiveForConditionalGeneration") is AmphionLivePipelineConfig
-    scheduler = create_talker_scheduler(
-        "unused", device="cpu", talker_backend="flash_tts", flash_tts_model_path="http://localhost"
-    )
-    scheduler.stop()
     bridge.assert_not_called()
     assert not any(name.startswith("dots_tts.") for name in sys.modules)
     assert "sglang_omni.models.amphionlive.native_talker" not in sys.modules
@@ -442,7 +437,7 @@ with patch.object(compat, "import_dots_tts", side_effect=AssertionError("early d
         assert f"sglang_omni.models.dots_tts.{module}" not in sys.modules
 
 with pytest.raises(ModuleNotFoundError, match="dots_tts"):
-    create_talker_scheduler("unused", device="cpu", talker_backend="native_dots")
+    create_talker_scheduler("unused", device="cpu")
 """
     subprocess.run([sys.executable, "-c", program], check=True)
 
@@ -464,19 +459,6 @@ def test_pipeline_config_registry_and_variants() -> None:
         PIPELINE_CONFIG_REGISTRY.get_config_cls_by_name("AmphionLive17BPipelineConfig")
         is AmphionLive17BPipelineConfig
     )
-    assert (
-        PIPELINE_CONFIG_REGISTRY.get_config_cls_by_name(
-            "AmphionLiveFlashTTSPipelineConfig"
-        )
-        is AmphionLiveFlashTTSPipelineConfig
-    )
-
-    default_flash_config = AmphionLiveFlashTTSPipelineConfig(
-        model_path="AmphionLive/AmphionLive-1.0-9B"
-    )
-    assert default_flash_config.talker_backend == "flash_tts"
-    assert default_flash_config.flash_tts_model_path is None
-
     no_graph_config = AmphionLive9BPipelineConfig(
         model_path="AmphionLive/AmphionLive-1.0-9B",
         enable_cuda_graph=False,
@@ -490,16 +472,15 @@ def test_pipeline_config_registry_and_variants() -> None:
     )
     assert no_graph_config.stage_factory_kwargs("talker")["enable_cuda_graph"] is False
 
-    flash_config = AmphionLiveFlashTTSPipelineConfig(
+    config = AmphionLive9BPipelineConfig(
         model_path="AmphionLive/AmphionLive-1.0-9B",
-        flash_tts_model_path="http://127.0.0.1:9000",
         ode_steps=6,
         quantization="awq",
         idle_pause=True,
     )
-    perception_stage = flash_config.stage_named("perception")
+    perception_stage = config.stage_named("perception")
     assert perception_stage.factory.dtype == "float32"
-    thinker_kwargs = flash_config.stage_factory_kwargs("thinker")
+    thinker_kwargs = config.stage_factory_kwargs("thinker")
     assert thinker_kwargs["idle_pause"] is True
     assert thinker_kwargs["quantization"] == "awq"
     assert thinker_kwargs["enable_prefill_cuda_graph"] is True
@@ -511,10 +492,9 @@ def test_pipeline_config_registry_and_variants() -> None:
     assert server_overrides["enable_return_hidden_states"] is True
     assert server_overrides["enable_streaming_session"] is True
     assert server_overrides["quantization"] == "awq"
-    talker_kwargs = flash_config.stage_factory_kwargs("talker")
-    assert talker_kwargs["talker_backend"] == "flash_tts"
+    talker_kwargs = config.stage_factory_kwargs("talker")
     assert talker_kwargs["ode_steps"] == 6
-    assert talker_kwargs["output_sample_rate_hz"] == 24000
+    assert talker_kwargs["output_sample_rate_hz"] == 48000
 
 
 @pytest.mark.parametrize("coalesce_ms", [25.0, 0.0])
@@ -576,7 +556,6 @@ def test_launch_yamls_load_via_config_manager(
     assert config.max_sessions == expected_max_sessions
     assert config.output_sample_rate_hz == 48000
     assert config.idle_pause is False
-    assert config.talker_backend == "native_dots"
 
 
 @pytest.mark.parametrize(

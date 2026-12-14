@@ -6,7 +6,6 @@ config_cls: AmphionLive4BPipelineConfig
 name: amphionlive-1.0-4b
 model_path: AmphionLive/AmphionLive-1.0-4B
 max_sessions: 16
-talker_backend: native_dots
 ode_steps: 10
 quantization: null
 idle_pause: false

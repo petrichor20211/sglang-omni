@@ -48,11 +48,9 @@ THINKER_GPU_MEMORY_FRACTION_1_7B = 0.25
 TALKER_GPU_MEMORY_FRACTION_9B = 0.25
 TALKER_GPU_MEMORY_FRACTION_4B = 0.38
 TALKER_GPU_MEMORY_FRACTION_1_7B = 0.50
-FLASH_TTS_OUTPUT_SAMPLE_RATE_HZ = 24000
 
-TalkerBackendKind = Literal["native_dots", "flash_tts"]
 QuantizationKind = Literal["awq", "gptq", "fp8", "w4a16"]
-OutputSampleRateHz = Literal[24000, 48000]
+OutputSampleRateHz = Literal[48000]
 
 
 class AmphionLiveDecodeConfig(BaseModel):
@@ -163,8 +161,6 @@ class AmphionLivePipelineConfig(PipelineConfig):
     model_path: str
     mps: Literal["off", "on", "auto"] = "auto"
     max_sessions: int = Field(default=DEFAULT_MAX_SESSIONS_9B, ge=1)
-    talker_backend: TalkerBackendKind = "native_dots"
-    flash_tts_model_path: str | None = None
     ode_steps: int = Field(default=DEFAULT_ODE_STEPS, ge=1, le=50)
     quantization: QuantizationKind | None = None
     idle_pause: bool = False
@@ -225,8 +221,6 @@ class AmphionLivePipelineConfig(PipelineConfig):
         elif stage_name == TALKER_STAGE:
             talker_kwargs: dict[str, JsonValue] = {
                 "max_open_sessions": self.max_sessions,
-                "talker_backend": self.talker_backend,
-                "flash_tts_model_path": self.flash_tts_model_path,
                 "ode_steps": self.ode_steps,
                 "output_sample_rate_hz": self.output_sample_rate_hz,
                 "default_voice": self.default_voice,
@@ -263,19 +257,11 @@ class AmphionLive17BPipelineConfig(AmphionLivePipelineConfig):
     stages: list[StageConfig] = Field(default_factory=amphionlive_1_7b_stages_factory)
 
 
-class AmphionLiveFlashTTSPipelineConfig(AmphionLivePipelineConfig):
-    """AmphionLive configuration pairing Thinker with a pluggable Flash TTS backend."""
-
-    talker_backend: TalkerBackendKind = "flash_tts"
-    output_sample_rate_hz: OutputSampleRateHz = FLASH_TTS_OUTPUT_SAMPLE_RATE_HZ
-
-
 EntryClass = AmphionLivePipelineConfig
 Variants: dict[str, type[AmphionLivePipelineConfig]] = {
     "9b": AmphionLive9BPipelineConfig,
     "4b": AmphionLive4BPipelineConfig,
     "1_7b": AmphionLive17BPipelineConfig,
-    "flash_tts": AmphionLiveFlashTTSPipelineConfig,
 }
 
 __all__ = [
@@ -284,7 +270,6 @@ __all__ = [
     "AmphionLive4BPipelineConfig",
     "AmphionLive9BPipelineConfig",
     "AmphionLiveDecodeConfig",
-    "AmphionLiveFlashTTSPipelineConfig",
     "AmphionLivePipelineConfig",
     "EntryClass",
     "PERCEPTION_STAGE",
