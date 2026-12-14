@@ -15,8 +15,8 @@ import torch
 from numpy.typing import NDArray
 
 from sglang_omni.models.dots_tts import stages
+from sglang_omni.models.dots_tts.codec import DotsAudioCodec, DotsReferenceEncoder
 from sglang_omni.platforms import current_platform
-from sglang_omni.scheduling.dots_tts.codec import DotsAudioCodec, DotsReferenceEncoder
 from sglang_omni.utils.audio import ResampleOptions
 from tests.unit_test.fixtures.torch_backend_flags import (  # noqa: F401  # fixture
     CublasFlagSetter,
@@ -112,7 +112,7 @@ def install_waveforms(
         return waveforms[path].reshape(-1).numpy()
 
     monkeypatch.setattr(
-        "sglang_omni.scheduling.dots_tts.codec.load_audio", fake_load_audio
+        "sglang_omni.models.dots_tts.codec.load_audio", fake_load_audio
     )
 
 

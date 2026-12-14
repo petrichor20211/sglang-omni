@@ -15,13 +15,13 @@ import pytest
 import torch
 from torch.nn.attention import SDPBackend, sdpa_kernel
 
+from sglang_omni.models.dots_tts.compat import import_dots_tts
 from sglang_omni.models.dots_tts.tail_attention import (
     CacheRows,
     cached_block_attention,
     supports_cached_attention,
 )
 from sglang_omni.platforms import current_platform
-from sglang_omni.scheduling.dots_tts.compat import import_dots_tts
 
 import_dots_tts()
 
@@ -30,8 +30,8 @@ from dots_tts.modules.backbone.dit import DiT
 from dots_tts.modules.backbone.encoder import VAESemanticEncoder
 from dots_tts.modules.backbone.layers import RotaryEmbedding
 
-from sglang_omni.scheduling.dots_tts import tail
-from sglang_omni.scheduling.dots_tts.flow_head import DotsTTSFlowHead
+from sglang_omni.models.dots_tts import tail
+from sglang_omni.models.dots_tts.flow_head import DotsTTSFlowHead
 from tests.unit_test.fixtures.torch_backend_flags import (  # noqa: F401  # fixture
     CublasFlagSetter,
     cublas_flags,
@@ -1046,7 +1046,7 @@ def test_tail_import_does_not_require_triton_or_dots_package() -> None:
             "-c",
             "import sys\n"
             "sys.modules['triton'] = sys.modules['dots_tts'] = None\n"
-            "from sglang_omni.scheduling.dots_tts import tail\n"
+            "from sglang_omni.models.dots_tts import tail\n"
             "assert sys.modules['triton'] is None and sys.modules['dots_tts'] is None",
         ],
         check=True,

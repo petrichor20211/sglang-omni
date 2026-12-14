@@ -430,12 +430,12 @@ from unittest.mock import patch
 import pytest
 
 sys.modules["dots_tts"] = None
-from sglang_omni.scheduling.dots_tts import compat
+from sglang_omni.models.dots_tts import compat
 
 with patch.object(compat, "import_dots_tts", side_effect=AssertionError("early dots.tts import")) as bridge:
     from sglang.srt.models.registry import ModelRegistry
     from sglang_omni.model_runner.sglang_model_runner import SGLModelRunner
-    from sglang_omni.scheduling.dots_tts.sglang_model import DotsTTSSGLangModel
+    from sglang_omni.models.dots_tts.sglang_model import DotsTTSSGLangModel
     from sglang_omni.models.registry import PIPELINE_CONFIG_REGISTRY
     from sglang_omni.models.amphionlive.config import AmphionLivePipelineConfig
     from sglang_omni.models.amphionlive.talker import create_talker_scheduler
@@ -451,7 +451,7 @@ with patch.object(compat, "import_dots_tts", side_effect=AssertionError("early d
     assert not any(name.startswith("dots_tts.") for name in sys.modules)
     assert "sglang_omni.models.amphionlive.native_talker" not in sys.modules
     for module in ("codec", "tail", "vocoder_slot_pool"):
-        assert f"sglang_omni.scheduling.dots_tts.{module}" not in sys.modules
+        assert f"sglang_omni.models.dots_tts.{module}" not in sys.modules
 
 with pytest.raises(ModuleNotFoundError, match="dots_tts"):
     create_talker_scheduler("unused", device="cpu", talker_backend="native_dots")

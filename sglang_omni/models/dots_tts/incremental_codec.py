@@ -33,7 +33,7 @@ class DotsIncrementalDecoder:
             raise ValueError("Incremental AudioVAE requires a vocoder decoder module")
         else:
             self.decoder = decoder
-        from sglang_omni.scheduling.dots_tts.compat import import_dots_tts
+        from sglang_omni.models.dots_tts.compat import import_dots_tts
 
         import_dots_tts()
         from dots_tts.modules.vocoder.bigvgan import AMPBlock1

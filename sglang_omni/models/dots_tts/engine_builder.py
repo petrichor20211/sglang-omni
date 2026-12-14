@@ -15,24 +15,24 @@ from sglang.srt.runtime_context import get_exec, get_schedule
 from sglang.srt.server_args import ServerArgs
 
 from sglang_omni.model_runner.model_worker import ModelWorker
-from sglang_omni.platforms import current_platform
-from sglang_omni.proto.request import StagePayload
-from sglang_omni.scheduling.dots_tts.compat import import_dots_tts
-from sglang_omni.scheduling.dots_tts.hf_config import (
+from sglang_omni.models.dots_tts.compat import import_dots_tts
+from sglang_omni.models.dots_tts.hf_config import (
     DOTS_TTS_MODEL_ARCH_OVERRIDE,
     DotsTTSCheckpointPaths,
     register_dots_tts_hf_config,
     resolve_dots_tts_checkpoint_paths,
 )
-from sglang_omni.scheduling.dots_tts.model_runner import DotsTTSModelRunner
-from sglang_omni.scheduling.dots_tts.request_builders import (
+from sglang_omni.models.dots_tts.model_runner import DotsTTSModelRunner
+from sglang_omni.models.dots_tts.request_builders import (
     DotsTTSSGLangRequestData,
     apply_latent_result,
     build_sglang_dots_tts_request,
     build_stream_output,
 )
-from sglang_omni.scheduling.dots_tts.sglang_model import DotsTTSSGLangModel
-from sglang_omni.scheduling.dots_tts.tail import DotsTtsAcousticTail
+from sglang_omni.models.dots_tts.sglang_model import DotsTTSSGLangModel
+from sglang_omni.models.dots_tts.tail import DotsTtsAcousticTail
+from sglang_omni.platforms import current_platform
+from sglang_omni.proto.request import StagePayload
 from sglang_omni.scheduling.engine_factory import (
     GenerationDefaults,
     SchedulerExtras,
@@ -41,8 +41,8 @@ from sglang_omni.scheduling.engine_factory import (
 from sglang_omni.scheduling.generation_batch_policy import (
     CudaGraphBackend,
     build_default_prefill_cuda_graph_bs,
+    get_decode_cuda_graph_max_bs,
 )
-from sglang_omni.scheduling.generation_batch_policy import get_decode_cuda_graph_max_bs
 from sglang_omni.scheduling.sglang_backend.ar_session import ARSessionAdapter
 from sglang_omni.scheduling.sglang_backend.output_processor import SGLangOutputProcessor
 from sglang_omni.scheduling.step_scheduler import ShutdownCallback

@@ -13,22 +13,22 @@ import pytest
 import torch
 import torch.nn.functional as F
 
-import sglang_omni.scheduling.dots_tts.codec as codec_module
+import sglang_omni.models.dots_tts.codec as codec_module
 from sglang_omni.config.runtime import apply_typed_stage_kwargs
+from sglang_omni.models.dots_tts.codec import (
+    DotsAudioCodec,
+    LatentNormalizer,
+    adapt_audio_vae_upsampling,
+    decoder_forward,
+)
+from sglang_omni.models.dots_tts.compat import import_dots_tts
+from sglang_omni.models.dots_tts.payload_types import DotsTTSState
 from sglang_omni.models.dots_tts.vocoder import (
     DotsTTSBatchVocoder,
     DotsTTSStreamingVocoder,
 )
 from sglang_omni.platforms import current_platform
 from sglang_omni.proto import OmniRequest, StagePayload
-from sglang_omni.scheduling.dots_tts.codec import (
-    DotsAudioCodec,
-    LatentNormalizer,
-    adapt_audio_vae_upsampling,
-    decoder_forward,
-)
-from sglang_omni.scheduling.dots_tts.compat import import_dots_tts
-from sglang_omni.scheduling.dots_tts.payload_types import DotsTTSState
 from sglang_omni.scheduling.message import IncomingMessage
 from tests.unit_test.fixtures.accelerator import require_cuda
 

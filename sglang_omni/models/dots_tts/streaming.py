@@ -8,14 +8,14 @@ from dataclasses import dataclass
 
 import torch
 
-from sglang_omni.proto.request import StagePayload
-from sglang_omni.proto.session import SessionIdentity, TimedChunk
-from sglang_omni.scheduling.dots_tts.model_runner import DotsTTSModelRunner
-from sglang_omni.scheduling.dots_tts.payload_types import DotsTTSState
-from sglang_omni.scheduling.dots_tts.request_builders import (
+from sglang_omni.models.dots_tts.model_runner import DotsTTSModelRunner
+from sglang_omni.models.dots_tts.payload_types import DotsTTSState
+from sglang_omni.models.dots_tts.request_builders import (
     DotsTTSSGLangRequestData,
     build_incremental_dots_tts_request,
 )
+from sglang_omni.proto.request import StagePayload
+from sglang_omni.proto.session import SessionIdentity, TimedChunk
 from sglang_omni.scheduling.omni_scheduler import OmniScheduler
 from sglang_omni.scheduling.sglang_backend.ar_session import ARSessionAdapter
 from sglang_omni.scheduling.sglang_backend.request_data import SGLangARRequestData

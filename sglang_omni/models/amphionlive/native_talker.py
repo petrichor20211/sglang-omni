@@ -41,6 +41,19 @@ from sglang_omni.models.amphionlive.talker_utils import (
     stable_text_length,
     waveform_to_pcm16_bytes,
 )
+from sglang_omni.models.dots_tts.codec import (
+    DotsReferenceEncoder,
+    load_dots_audio_codec,
+)
+from sglang_omni.models.dots_tts.engine_builder import DotsTTSEngineBuilder
+from sglang_omni.models.dots_tts.model_runner import DotsTTSModelRunner
+from sglang_omni.models.dots_tts.sglang_model import DotsTTSSGLangModel
+from sglang_omni.models.dots_tts.streaming import (
+    DotsSessionAdapter,
+    DotsUnitRequest,
+)
+from sglang_omni.models.dots_tts.vocoder_cuda_graph import DotsVocoderGraphRunner
+from sglang_omni.models.dots_tts.vocoder_slot_pool import DotsVocoderSlotPool
 from sglang_omni.preprocessing.cache_key import hash_bytes, reference_path_cache_key
 from sglang_omni.proto.request import OmniRequest, StagePayload
 from sglang_omni.proto.session import (
@@ -49,19 +62,6 @@ from sglang_omni.proto.session import (
     SessionOperation,
     TimedChunk,
 )
-from sglang_omni.scheduling.dots_tts.codec import (
-    DotsReferenceEncoder,
-    load_dots_audio_codec,
-)
-from sglang_omni.scheduling.dots_tts.engine_builder import DotsTTSEngineBuilder
-from sglang_omni.scheduling.dots_tts.model_runner import DotsTTSModelRunner
-from sglang_omni.scheduling.dots_tts.sglang_model import DotsTTSSGLangModel
-from sglang_omni.scheduling.dots_tts.streaming import (
-    DotsSessionAdapter,
-    DotsUnitRequest,
-)
-from sglang_omni.scheduling.dots_tts.vocoder_cuda_graph import DotsVocoderGraphRunner
-from sglang_omni.scheduling.dots_tts.vocoder_slot_pool import DotsVocoderSlotPool
 
 logger = logging.getLogger(__name__)
 

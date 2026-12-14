@@ -57,6 +57,16 @@ from sglang_omni.models.amphionlive.talker_utils import (
     spoken_number_words,
     stable_text_length,
 )
+from sglang_omni.models.dots_tts.codec import DotsAudioCodec, DotsReferenceEncoder
+from sglang_omni.models.dots_tts.engine_builder import DotsTTSEngineBuilder
+from sglang_omni.models.dots_tts.flow_head import DotsTTSFlowHead
+from sglang_omni.models.dots_tts.request_builders import DotsTTSSGLangRequestData
+from sglang_omni.models.dots_tts.streaming import (
+    DotsSessionAdapter,
+    DotsUnitRequest,
+    DotsUnitResult,
+)
+from sglang_omni.models.dots_tts.vocoder_slot_pool import DotsVocoderSlotPool
 from sglang_omni.proto.request import OmniRequest, StagePayload
 from sglang_omni.proto.session import (
     SESSION_METADATA_KEY,
@@ -65,16 +75,6 @@ from sglang_omni.proto.session import (
     TimedChunk,
 )
 from sglang_omni.proto.streams import CONTROL, INTERRUPT
-from sglang_omni.scheduling.dots_tts.codec import DotsAudioCodec, DotsReferenceEncoder
-from sglang_omni.scheduling.dots_tts.engine_builder import DotsTTSEngineBuilder
-from sglang_omni.scheduling.dots_tts.flow_head import DotsTTSFlowHead
-from sglang_omni.scheduling.dots_tts.request_builders import DotsTTSSGLangRequestData
-from sglang_omni.scheduling.dots_tts.streaming import (
-    DotsSessionAdapter,
-    DotsUnitRequest,
-    DotsUnitResult,
-)
-from sglang_omni.scheduling.dots_tts.vocoder_slot_pool import DotsVocoderSlotPool
 from sglang_omni.scheduling.message import IncomingMessage, OutgoingMessage
 from sglang_omni.scheduling.omni_scheduler import (
     _FAILED_BATCH_RESULT as FAILED_BATCH_RESULT,

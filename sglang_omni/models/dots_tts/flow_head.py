@@ -12,8 +12,8 @@ import torch
 from einops import rearrange
 from torch import nn
 
-from sglang_omni.scheduling.dots_tts.codec import LatentNormalizer
-from sglang_omni.scheduling.dots_tts.compat import import_dots_tts
+from sglang_omni.models.dots_tts.codec import LatentNormalizer
+from sglang_omni.models.dots_tts.compat import import_dots_tts
 
 if TYPE_CHECKING:
     from dots_tts.modules.backbone.dit_inference import DiTSolver, DiTSolverState
@@ -22,7 +22,7 @@ if TYPE_CHECKING:
         SemanticEncoderInference,
     )
 
-    from sglang_omni.scheduling.dots_tts.tail import DotsTtsAcousticTail
+    from sglang_omni.models.dots_tts.tail import DotsTtsAcousticTail
 else:
     pass
 
@@ -197,7 +197,7 @@ class DotsTTSFlowHead(nn.Module):
         optimize: bool = False,
         dit_patch_capacity: int | None = None,
     ) -> None:
-        from sglang_omni.scheduling.dots_tts.tail import (
+        from sglang_omni.models.dots_tts.tail import (
             DotsTtsAcousticTail,
             DotsTtsTailSpec,
             fuse_dit_for_inference,
