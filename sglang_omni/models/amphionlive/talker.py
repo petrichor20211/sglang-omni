@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Stage 2 streaming Talker on the shared dots.tts engine."""
+"""Stage 2 streaming Talker on the shared dots.tts engine, with a pluggable Flash TTS backend."""
 
 from __future__ import annotations
 
@@ -8,8 +8,9 @@ import threading
 from collections.abc import Mapping
 from dataclasses import dataclass
 from importlib import import_module
-from typing import TypedDict
+from typing import Literal, TypedDict
 
+from sglang_omni.models.amphionlive.flash_talker import PluggableFlashTalkerBackend
 from sglang_omni.models.amphionlive.spec import (
     AMPHIONLIVE_OUTPUT_FORMAT,
     FRAME_DURATION_MS,
@@ -36,6 +37,7 @@ from sglang_omni.proto.request import OmniRequest, StagePayload
 from sglang_omni.proto.session import ResourceUsage, SessionIdentity, TimedChunk
 from sglang_omni.proto.streams import INTERRUPT, control_type
 from sglang_omni.scheduling.session import (
+    BatchedSessionHooks,
     SessionAppend,
     SessionContext,
     SessionHooks,
@@ -47,6 +49,7 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_MAX_STATE_BYTES_PER_SESSION = 4 << 30
 MIN_ASYNC_TALKER_CONCURRENCY = 4
+TalkerBackend = AsyncTalkerBackend | PluggableFlashTalkerBackend
 
 
 def session_key_for(session_identity: SessionIdentity) -> str:
@@ -217,7 +220,7 @@ class TalkerHooks(SessionHooks):
     """SGLang-Omni SessionHooks driving Stage 2 Talker; appends of different sessions may run concurrently."""
 
     def __init__(
-        self, backend: AsyncTalkerBackend, *, default_voice: str = "serena"
+        self, backend: TalkerBackend, *, default_voice: str = "serena"
     ) -> None:
         self.backend = backend
         self.default_voice = default_voice
@@ -270,14 +273,17 @@ class TalkerHooks(SessionHooks):
         context: SessionContext,
     ) -> StagePayload:
         session_append = SessionAppend(chunk=chunk, payload=payload, context=context)
-        session_key = session_key_for(context.session_identity)
-        frame_input = parse_talker_frame_input(payload.data, chunk.eos)
-        step_output = self.backend.step_session(
-            session_key, frame_input, cancel_event=context.cancelled
-        )
-        return self.emit_step_output(
-            session_append, session_key, frame_input, step_output
-        )
+        if isinstance(self.backend, AsyncTalkerBackend):
+            session_key = session_key_for(context.session_identity)
+            frame_input = parse_talker_frame_input(payload.data, chunk.eos)
+            step_output = self.backend.step_session(
+                session_key, frame_input, cancel_event=context.cancelled
+            )
+            return self.emit_step_output(
+                session_append, session_key, frame_input, step_output
+            )
+        else:
+            return self.append_batch([session_append])[0]
 
     def build_output_dict(
         self,
@@ -494,6 +500,24 @@ class TalkerHooks(SessionHooks):
         )
         return session_append.payload
 
+    def append_batch(self, appends: list[SessionAppend]) -> list[StagePayload]:
+        parsed_inputs: list[tuple[str, TalkerFrameInput]] = []
+        for session_append in appends:
+            session_key = session_key_for(session_append.context.session_identity)
+            frame_input = parse_talker_frame_input(
+                session_append.payload.data, session_append.chunk.eos
+            )
+            parsed_inputs.append((session_key, frame_input))
+
+        assert isinstance(self.backend, PluggableFlashTalkerBackend)
+        step_outputs = self.backend.step_sessions(parsed_inputs)
+        return [
+            self.emit_step_output(session_append, session_key, frame_input, step_output)
+            for session_append, (session_key, frame_input), step_output in zip(
+                appends, parsed_inputs, step_outputs, strict=True
+            )
+        ]
+
     def control(self, session_identity: SessionIdentity, event: TimedChunk) -> None:
         if control_type(event) == INTERRUPT:
             session_key = session_key_for(session_identity)
@@ -515,6 +539,12 @@ class TalkerHooks(SessionHooks):
         )
 
 
+class BatchedTalkerHooks(TalkerHooks, BatchedSessionHooks):
+    """TalkerHooks that step every ready session in one backend call."""
+
+    gather_window_ms: float = 0.0
+
+
 class TalkerSessionScheduler(SessionScheduler):
     def __init__(
         self,
@@ -524,7 +554,7 @@ class TalkerSessionScheduler(SessionScheduler):
         max_concurrency: int,
         max_state_bytes_per_session: int,
     ) -> None:
-        self.talker_backend: AsyncTalkerBackend = session_hooks.backend
+        self.talker_backend: TalkerBackend = session_hooks.backend
         super().__init__(
             session_hooks,
             max_open_sessions=max_open_sessions,
@@ -558,6 +588,8 @@ def create_talker_scheduler(
     device: str | None = None,
     gpu_id: int | None = None,
     max_open_sessions: int = 8,
+    talker_backend: Literal["native_dots", "flash_tts"] = "native_dots",
+    flash_tts_model_path: str | None = None,
     ode_steps: int = DEFAULT_ODE_STEPS,
     output_sample_rate_hz: int = DOTS_SAMPLE_RATE_HZ,
     default_voice: str = "serena",
@@ -571,39 +603,53 @@ def create_talker_scheduler(
     total_gpu_memory_fraction: float | None = None,
 ) -> TalkerSessionScheduler:
     """Create the Stage 2 SessionScheduler for AmphionLive Talker."""
-    native_talker = import_module("sglang_omni.models.amphionlive.native_talker")
-    native_backend = native_talker.NativeDotsTalkerBackend(
-        model_path=model_path,
-        device=resolve_concrete_device(device, gpu_id),
-        dtype=resolve_dtype(dtype),
-        max_open_sessions=max_open_sessions,
-        ode_steps=ode_steps,
-        output_sample_rate_hz=output_sample_rate_hz,
-        default_voice=default_voice,
-        enable_cuda_graph=enable_cuda_graph,
-        lead_trim_ms=lead_trim_ms,
-        seed=seed,
-        eos_threshold=eos_threshold,
-        total_gpu_memory_fraction=total_gpu_memory_fraction,
-    )
-    native_synthesis = AsyncTalkerBackend(
-        native_backend,
-        run_ahead_ms=run_ahead_ms,
-        cuda_device=native_backend.device,
-    )
-    if warmup_on_start:
-        try:
-            native_synthesis.warmup()
-        except BaseException:
+    if talker_backend == "native_dots":
+        native_talker = import_module("sglang_omni.models.amphionlive.native_talker")
+        native_backend = native_talker.NativeDotsTalkerBackend(
+            model_path=model_path,
+            device=resolve_concrete_device(device, gpu_id),
+            dtype=resolve_dtype(dtype),
+            max_open_sessions=max_open_sessions,
+            ode_steps=ode_steps,
+            output_sample_rate_hz=output_sample_rate_hz,
+            default_voice=default_voice,
+            enable_cuda_graph=enable_cuda_graph,
+            lead_trim_ms=lead_trim_ms,
+            seed=seed,
+            eos_threshold=eos_threshold,
+            total_gpu_memory_fraction=total_gpu_memory_fraction,
+        )
+        native_synthesis = AsyncTalkerBackend(
+            native_backend,
+            run_ahead_ms=run_ahead_ms,
+            cuda_device=native_backend.device,
+        )
+        if warmup_on_start:
             try:
-                native_synthesis.shutdown()
+                native_synthesis.warmup()
             except BaseException:
-                logger.exception("Talker backend shutdown also failed after warmup")
-            raise
+                try:
+                    native_synthesis.shutdown()
+                except BaseException:
+                    logger.exception("Talker backend shutdown also failed after warmup")
+                raise
+        else:
+            pass
+        backend: TalkerBackend = native_synthesis
+    elif talker_backend == "flash_tts":
+        backend = PluggableFlashTalkerBackend(
+            flash_tts_model_path=flash_tts_model_path,
+            output_sample_rate_hz=output_sample_rate_hz,
+            default_voice=default_voice,
+        )
     else:
-        pass
-    hooks = TalkerHooks(native_synthesis, default_voice=default_voice)
-    max_concurrency = max(MIN_ASYNC_TALKER_CONCURRENCY, max_open_sessions)
+        raise ValueError(f"Unsupported talker_backend: {talker_backend!r}")
+    if isinstance(backend, AsyncTalkerBackend):
+        hooks = TalkerHooks(backend, default_voice=default_voice)
+        max_concurrency = max(MIN_ASYNC_TALKER_CONCURRENCY, max_open_sessions)
+    else:
+        hooks = BatchedTalkerHooks(backend, default_voice=default_voice)
+        max_concurrency = 1
     return TalkerSessionScheduler(
         hooks,
         max_open_sessions=max_open_sessions,
