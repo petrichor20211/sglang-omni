@@ -18,11 +18,23 @@ from typing import Literal
 from unittest.mock import Mock
 
 import pytest
+from fastapi import FastAPI, WebSocket
 from fastapi.testclient import TestClient
 from pydantic import JsonValue
 from starlette.testclient import WebSocketTestSession
+from starlette.types import Message
 
+from sglang_omni.admission import QueueFullError
 from sglang_omni.config.manager import ConfigManager
+from sglang_omni.models.amphionlive import amphion_ws as amphion_ws_module
+from sglang_omni.models.amphionlive.amphion_ws import (
+    FRAME_BYTES,
+    AmphionLiveSessionState,
+    AmphionLiveWebSocketAdapter,
+    FrameWaveCoalescer,
+    build_wire_messages_for_frame,
+    create_amphion_ws_app,
+)
 from sglang_omni.models.amphionlive.config import (
     AmphionLive4BPipelineConfig,
     AmphionLive9BPipelineConfig,
@@ -49,6 +61,7 @@ from sglang_omni.models.amphionlive.spec import (
     AMPHIONLIVE_OUTPUT_FORMAT,
     FRAME_DURATION_MS,
     FRAME_SAMPLES,
+    INPUT_SAMPLE_RATE_HZ,
     OUTPUT_SAMPLE_RATE_HZ,
     PCM16_BYTES_PER_SAMPLE,
     DecodePresetSpec,
@@ -87,7 +100,6 @@ from tests.unit_test.fixtures.amphionlive_tokenizer import MinimalChatTokenizer
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 CONFIGS_DIR = REPO_ROOT / "examples" / "configs"
-FRAME_BYTES = FRAME_SAMPLES * PCM16_BYTES_PER_SAMPLE
 PATCH_DURATION_MS = 160
 PATCH_BYTES_48K = (
     OUTPUT_SAMPLE_RATE_HZ * PATCH_DURATION_MS // 1000 * PCM16_BYTES_PER_SAMPLE
@@ -791,7 +803,7 @@ async def test_realtime_call_output_during_first_frame(end_first: bool) -> None:
         await runtime.close("client_closed")
 
 
-def test_realtime_stream_over_shared_client() -> None:
+def test_dual_protocol_equivalence_over_shared_client() -> None:
     pipeline_config = AmphionLive9BPipelineConfig(
         model_path="AmphionLive/AmphionLive-1.0-9B",
         max_sessions=4,
@@ -899,10 +911,95 @@ def test_realtime_stream_over_shared_client() -> None:
     assert realtime_unit_done_count == frame_count
     assert realtime_client.closed_sessions == 1
 
-    assert realtime_spoken_replies == ["Hello world", "Sure thing!"]
-    assert len(realtime_audio_bytes) == 3 * 15360
-    assert len(realtime_yield_reasons) == 1
-    assert realtime_tool_calls == [{"name": "search_docs", "arguments": {"query": "amphionlive"}}]
+    amphion_client = ScriptedAmphionLiveClient()
+    amphion_app = create_amphion_ws_app(
+        client=amphion_client,
+        pipeline_config=pipeline_config,
+    )
+
+    amphion_spoken_replies: list[str] = []
+    amphion_audio_bytes = bytearray()
+    amphion_yield_frames: list[int] = []
+    amphion_tool_calls: list[dict[str, JsonValue]] = []
+    amphion_stats_events: list[dict[str, JsonValue]] = []
+
+    with TestClient(amphion_app) as http_client:
+        health_response = http_client.get("/healthz")
+        assert health_response.status_code == 200
+        assert health_response.json() == {"ok": True}
+        status_response = http_client.get("/status")
+        assert status_response.status_code == 200
+        assert status_response.json()["capacity"] == 4
+
+        with http_client.websocket_connect("/") as websocket:
+            websocket.send_json(
+                {"type": "session.start", "mode": "qa", "voice": "serena"}
+            )
+            ready = websocket.receive_json()
+            assert ready["type"] == "session.ready"
+            assert ready["input_sample_rate"] == 16000
+            assert ready["output_sample_rate"] == 48000
+            assert ready["frame_ms"] == 80
+
+            packet_bytes = 1279
+            for offset in range(0, len(input_pcm), packet_bytes):
+                websocket.send_bytes(input_pcm[offset : offset + packet_bytes])
+            websocket.send_json({"type": "session.end"})
+
+            while True:
+                raw_message = websocket.receive()
+                if raw_message["type"] == "websocket.close":
+                    break
+                elif raw_message.get("bytes") is not None:
+                    amphion_audio_bytes.extend(raw_message["bytes"])
+                elif raw_message.get("text") is not None:
+                    event = json.loads(raw_message["text"])
+                    event_type = event["type"]
+                    if event_type == "reply.done":
+                        amphion_spoken_replies.append(event["text"])
+                    elif event_type == "yield":
+                        amphion_yield_frames.append(event["frame"])
+                    elif event_type == "tool_call":
+                        assert (
+                            event["text"]
+                            == "<tool_call><function=search_docs><parameter=query>amphionlive</parameter></function></tool_call>"
+                        )
+                        amphion_tool_calls.append(
+                            {
+                                "name": event["name"],
+                                "arguments": event["arguments"],
+                            }
+                        )
+                    elif event_type == "stats":
+                        amphion_stats_events.append(event)
+                    else:
+                        pass
+                else:
+                    pass
+
+    assert amphion_client.closed_sessions == 1
+    appended_payloads = [chunk.payload for chunk in amphion_client.appended_chunks]
+    assert appended_payloads == [*input_frames, b""]
+    assert amphion_client.appended_chunks[-1].eos
+    assert (
+        amphion_spoken_replies
+        == realtime_spoken_replies
+        == [
+            "Hello world",
+            "Sure thing!",
+        ]
+    )
+    assert bytes(amphion_audio_bytes) == bytes(realtime_audio_bytes)
+    assert len(amphion_audio_bytes) == 3 * 15360
+    assert len(amphion_yield_frames) == len(realtime_yield_reasons) == 1
+    assert amphion_yield_frames == [5]
+    assert (
+        amphion_tool_calls
+        == realtime_tool_calls
+        == [{"name": "search_docs", "arguments": {"query": "amphionlive"}}]
+    )
+    assert len(amphion_stats_events) == 1
+    assert amphion_stats_events[0]["frame"] == 25
     expected_control_payloads = [
         {
             "type": "amphionlive.talker_speaking",
@@ -928,9 +1025,16 @@ def test_realtime_stream_over_shared_client() -> None:
     assert [
         event.payload for event, _, _ in realtime_client.control_events
     ] == expected_control_payloads
+    assert [
+        event.payload for event, _, _ in amphion_client.control_events
+    ] == expected_control_payloads
     assert all(
         stages == ["thinker"] and not preempt
         for _, stages, preempt in realtime_client.control_events
+    )
+    assert all(
+        stages == ["thinker"] and not preempt
+        for _, stages, preempt in amphion_client.control_events
     )
 
 
@@ -1095,6 +1199,328 @@ async def test_speaking_transition_during_control_send_is_not_lost(
         },
     ]
     await client.close_session(identity)
+
+
+def test_amphion_ws_wire_order_at_reply_boundaries() -> None:
+    frame = replace(
+        scripted_frame_output(7),
+        previous_reply_finished=True,
+        previous_reply_id=1,
+        previous_reply_done_reason="next_reply",
+        reply_finished=True,
+        reply_done_reason="eos",
+        pcm_patches=(b"\x01\x00", b"\x02\x00"),
+    )
+    session = AmphionLiveSessionState(
+        session_id="voice-chat", is_speaking=True, active_reply_text="Hello world"
+    )
+    assert build_wire_messages_for_frame(frame, session) == [
+        {
+            "type": "reply.done",
+            "frame": 7,
+            "reason": "next_reply",
+            "text": "Hello world",
+        },
+        {"type": "reply.started", "frame": 7},
+        {"type": "reply.text", "frame": 7, "delta": "Sure thing!"},
+        b"\x01\x00",
+        b"\x02\x00",
+        {"type": "reply.done", "frame": 7, "reason": "eos", "text": "Sure thing!"},
+    ]
+
+
+@pytest.mark.asyncio
+async def test_amphion_ws_idle_opening_expires_and_releases_session_slot() -> None:
+    client = ScriptedAmphionLiveClient()
+    adapter = AmphionLiveWebSocketAdapter(
+        client,
+        AmphionLive9BPipelineConfig(model_path="voice-bundle", max_sessions=1),
+        session_limits=SessionLimits(operation_timeout_s=0.01),
+    )
+    incoming: asyncio.Queue[Message] = asyncio.Queue()
+    outgoing: asyncio.Queue[Message] = asyncio.Queue()
+    incoming.put_nowait({"type": "websocket.connect"})
+    websocket = WebSocket({"type": "websocket"}, incoming.get, outgoing.put)
+
+    await asyncio.wait_for(adapter.handle_websocket(websocket), timeout=2.0)
+    assert outgoing.get_nowait()["type"] == "websocket.accept"
+    error_message = outgoing.get_nowait()
+    assert error_message["type"] == "websocket.send"
+    assert json.loads(error_message["text"]) == {
+        "type": "error",
+        "message": "Timed out waiting for session.start",
+    }
+    assert outgoing.get_nowait()["type"] == "websocket.close"
+    assert not adapter.active_sessions
+    assert not client.opened_requests
+
+
+def test_amphion_ws_rejects_dangling_pcm_byte_at_session_end() -> None:
+    client = ScriptedAmphionLiveClient()
+    app = create_amphion_ws_app(
+        client=client,
+        pipeline_config=AmphionLive9BPipelineConfig(model_path="voice-bundle"),
+    )
+    with (
+        TestClient(app) as http_client,
+        http_client.websocket_connect("/") as websocket,
+    ):
+        websocket.send_json({"type": "session.start"})
+        assert websocket.receive_json()["type"] == "session.ready"
+        websocket.send_bytes(b"\x01\x00\x02")
+        websocket.send_json({"type": "session.end"})
+        assert websocket.receive_json() == {
+            "type": "error",
+            "message": "Trailing incomplete PCM16 sample at session.end",
+        }
+        assert websocket.receive()["type"] == "websocket.close"
+    assert not client.appended_chunks
+    assert client.closed_sessions == 1
+
+
+def test_amphion_ws_input_text_voice_clone_and_capacity_limit() -> None:
+    pipeline_config = AmphionLive9BPipelineConfig(
+        model_path="AmphionLive/AmphionLive-1.0-9B",
+        max_sessions=1,
+    )
+    client = ScriptedAmphionLiveClient()
+    app = create_amphion_ws_app(client=client, pipeline_config=pipeline_config)
+    sample_pcm = b"\x02\x00" * (INPUT_SAMPLE_RATE_HZ * 2)
+
+    with TestClient(app) as http_client:
+        with http_client.websocket_connect("/ws/amphionlive") as primary_ws:
+            primary_ws.send_json(
+                {
+                    "type": "session.start",
+                    "mode": "delegation",
+                    "voice_sample": base64.b64encode(sample_pcm).decode("ascii"),
+                    "memories": ["prefers concise answers"],
+                }
+            )
+            ready = primary_ws.receive_json()
+            assert ready["type"] == "session.ready"
+            assert ready["voice"] == "clone"
+            assert client.opened_requests[0].params["voice_sample_pcm16"] == sample_pcm
+
+            with http_client.websocket_connect("/ws/amphionlive") as rejected_ws:
+                error_event = rejected_ws.receive_json()
+                assert error_event == {"type": "error", "message": "server full"}
+
+            primary_ws.send_json(
+                {"type": "input.text", "role": "user", "text": "check status"}
+            )
+            primary_ws.send_json(
+                {
+                    "type": "input.text",
+                    "role": "tool",
+                    "text": "result done\nall green",
+                    "spoken": "Everything looks green.",
+                }
+            )
+            primary_ws.send_json({"type": "session.end"})
+            while primary_ws.receive()["type"] != "websocket.close":
+                pass
+
+    insert_chunks = [
+        chunk
+        for chunk in client.appended_chunks
+        if chunk.format == "amphionlive_insert"
+    ]
+    assert len(insert_chunks) == 2
+    assert insert_chunks[0].payload == {
+        "role": "user",
+        "text": "check status",
+        "spoken": None,
+    }
+    assert insert_chunks[1].payload == {
+        "role": "tool",
+        "text": "result done\nall green",
+        "spoken": "Everything looks green.",
+    }
+
+
+def test_amphion_ws_slot_cleanup_on_queue_full_timeout_and_disconnect(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify QueueFullError, full-backlog TimeoutError, and abrupt disconnect never leak slots."""
+    monkeypatch.setattr(amphion_ws_module, "SESSION_DRAIN_TIMEOUT_S", 0.08)
+    monkeypatch.setattr(amphion_ws_module, "SESSION_CLOSE_TIMEOUT_S", 0.5)
+
+    pipeline_config = AmphionLive9BPipelineConfig(
+        model_path="AmphionLive/AmphionLive-1.0-9B",
+        max_sessions=2,
+        coalesce_ms=0.0,
+    )
+    assert pipeline_config.ode_steps == 10
+    thinker_kwargs = pipeline_config.stage_factory_kwargs("thinker")
+    server_overrides = thinker_kwargs["server_args_overrides"]
+    assert isinstance(server_overrides, dict)
+    assert (
+        int(server_overrides["max_running_requests"])
+        >= pipeline_config.max_sessions + 4
+    )
+    assert int(server_overrides["max_queued_requests"]) >= 64
+
+    class FaultInjectingAmphionClient(ScriptedAmphionLiveClient):
+        def __init__(self) -> None:
+            super().__init__()
+            self.fail_open_queue_full = False
+            self.stall_append = False
+            self.block_dispatch: bool = False
+            self.dispatch_started: threading.Event = threading.Event()
+            self.dispatch_cancelled: threading.Event = threading.Event()
+
+        async def open_session(
+            self,
+            request: OmniRequest,
+            *,
+            limits: SessionLimits | None = None,
+            session_id: str | None = None,
+        ) -> SessionIdentity:
+            if self.fail_open_queue_full:
+                raise QueueFullError()
+            else:
+                return await super().open_session(
+                    request, limits=limits, session_id=session_id
+                )
+
+        async def append_session(
+            self,
+            session_identity: SessionIdentity,
+            chunk: TimedChunk,
+            *,
+            ready_timestamp_ns: int | None = None,
+            ready_run_id: str | None = None,
+        ) -> int:
+            if self.stall_append:
+                self.appended_chunks.append(chunk)
+                return chunk.seq
+            else:
+                if self.block_dispatch:
+                    self.dispatch_started.set()
+                    try:
+                        await asyncio.Event().wait()
+                    except asyncio.CancelledError:
+                        self.dispatch_cancelled.set()
+                        raise
+                else:
+                    pass
+                return await super().append_session(
+                    session_identity,
+                    chunk,
+                    ready_timestamp_ns=ready_timestamp_ns,
+                    ready_run_id=ready_run_id,
+                )
+
+    fault_client = FaultInjectingAmphionClient()
+    adapter = AmphionLiveWebSocketAdapter(fault_client, pipeline_config)
+    app = FastAPI()
+
+    disconnected = threading.Event()
+
+    @app.websocket("/ws/amphionlive")
+    async def fault_ws_endpoint(websocket: WebSocket) -> None:
+        await adapter.handle_websocket(websocket)
+        if fault_client.block_dispatch:
+            disconnected.set()
+        else:
+            pass
+
+    frame_bytes = b"\x01\x00" * FRAME_SAMPLES
+
+    with TestClient(app) as http_client:
+        # 1. Backend QueueFullError on open_session sheds cleanly with 0 leaked slots.
+        fault_client.fail_open_queue_full = True
+        with http_client.websocket_connect("/ws/amphionlive") as ws_full:
+            ws_full.send_json({"type": "session.start", "mode": "qa"})
+            err_msg = ws_full.receive_json()
+            assert err_msg == {"type": "error", "message": "server full"}
+        assert len(adapter.active_sessions) == 0
+        assert len(adapter.wave_coalescer.streaming_sessions) == 0
+        fault_client.fail_open_queue_full = False
+
+        # 2. Stalled append hitting TimeoutError with queued backlog must NOT deadlock or leak slots.
+        fault_client.stall_append = True
+        with http_client.websocket_connect("/ws/amphionlive") as ws_timeout:
+            ws_timeout.send_json({"type": "session.start", "mode": "qa"})
+            ready = ws_timeout.receive_json()
+            assert ready["type"] == "session.ready"
+            for _ in range(32):
+                ws_timeout.send_bytes(frame_bytes)
+            timeout_err = ws_timeout.receive_json()
+            assert timeout_err["type"] == "error"
+        assert len(adapter.active_sessions) == 0
+        assert len(adapter.wave_coalescer.streaming_sessions) == 0
+        assert fault_client.closed_sessions == 1
+        fault_client.stall_append = False
+
+        # 3. Abrupt disconnect cancels queued frames immediately instead of draining dead backlog.
+        fault_client.block_dispatch = True
+        before_chunks = len(fault_client.appended_chunks)
+        with http_client.websocket_connect("/ws/amphionlive") as ws_drop:
+            ws_drop.send_json({"type": "session.start", "mode": "qa"})
+            ready_drop = ws_drop.receive_json()
+            assert ready_drop["type"] == "session.ready"
+            ws_drop.send_bytes(frame_bytes)
+            assert fault_client.dispatch_started.wait(timeout=5)
+            for _ in range(19):
+                ws_drop.send_bytes(frame_bytes)
+            # note (wangzihao): Let the server handle disconnect before TestClient cancels its ASGI task on exit.
+            ws_drop.close()
+            assert disconnected.wait(timeout=5)
+        assert len(adapter.active_sessions) == 0
+        assert len(adapter.wave_coalescer.streaming_sessions) == 0
+        assert fault_client.dispatch_cancelled.is_set()
+        assert len(fault_client.appended_chunks) == before_chunks
+        assert fault_client.closed_sessions == 2
+        fault_client.block_dispatch = False
+
+        # 4. Subsequent healthy session succeeds with zero residual wedging.
+        with http_client.websocket_connect("/ws/amphionlive") as ws_ok:
+            ws_ok.send_json({"type": "session.start", "mode": "qa"})
+            ready_ok = ws_ok.receive_json()
+            assert ready_ok["type"] == "session.ready"
+            ws_ok.send_bytes(frame_bytes)
+            ws_ok.send_json({"type": "session.end"})
+            while ws_ok.receive()["type"] != "websocket.close":
+                pass
+        assert len(adapter.active_sessions) == 0
+        assert fault_client.closed_sessions == 3
+
+
+@pytest.mark.asyncio
+async def test_frame_wave_coalescer_batches_concurrent_sessions_without_leaks() -> None:
+    coalescer = FrameWaveCoalescer(coalesce_ms=60_000.0)
+    session_ids = ("s0", "s1", "s2", "s3")
+    coalescer.register_session("s0")
+    assert not await coalescer.enter_wave("s0")
+    for session_id in session_ids[1:]:
+        coalescer.register_session(session_id)
+
+    for wave_index in range(3):
+        pending_entries = [
+            asyncio.create_task(coalescer.enter_wave(session_id))
+            for session_id in session_ids[:-1]
+        ]
+        entries_scheduled = asyncio.Event()
+        asyncio.get_running_loop().call_soon(entries_scheduled.set)
+        await entries_scheduled.wait()
+        assert not any(entry.done() for entry in pending_entries), wave_index
+        joined = await asyncio.wait_for(
+            asyncio.gather(*pending_entries, coalescer.enter_wave(session_ids[-1])),
+            timeout=2.0,
+        )
+        assert joined == [True, True, True, True]
+        assert coalescer.in_flight_count == 4
+        for session_id in session_ids:
+            coalescer.leave_wave()
+        assert coalescer.wave_idle.is_set()
+
+    for session_id in session_ids:
+        coalescer.unregister_session(session_id)
+    assert not coalescer.streaming_sessions
+    assert not coalescer.waiting_futures
+    assert coalescer.in_flight_count == 0
 
 
 @pytest.mark.parametrize(

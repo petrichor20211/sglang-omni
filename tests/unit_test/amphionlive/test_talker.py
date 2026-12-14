@@ -20,6 +20,10 @@ import torch
 import torch.nn.functional as F
 
 from sglang_omni.models.amphionlive import native_talker
+from sglang_omni.models.amphionlive.amphion_ws import (
+    AmphionLiveWebSocketAdapter,
+    parse_start_message,
+)
 from sglang_omni.models.amphionlive.config import (
     TALKER_STAGE,
     THINKER_STAGE,
@@ -1990,12 +1994,18 @@ def test_native_talker_request_threshold_and_patch_limit(
 
 
 def test_session_eos_threshold_reaches_dots_units(tmp_path: Path) -> None:
-    """Distinct session thresholds must override the deployment value."""
+    """WebSocket starts with distinct thresholds used to share the deployment value."""
     config = AmphionLivePipelineConfig(
         model_path=str(tmp_path), decode=AmphionLiveDecodeConfig(eos_threshold=0.6)
     )
+    adapter = AmphionLiveWebSocketAdapter(Mock(), config)
     requests = [
-        OmniRequest(None, params={"decode": {"eos_threshold": threshold}})
+        adapter.build_open_request(
+            parse_start_message(
+                {"type": "session.start", "decode": {"eos_threshold": threshold}},
+                config,
+            )
+        )
         for threshold in (0.0, 1.0)
     ]
     requests[0].params["eos_threshold"] = 0.4
