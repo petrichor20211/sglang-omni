@@ -79,12 +79,16 @@ class FakeInference:
 
     def _decoder_stream_lookahead(
         self,
-    ) -> int:  # noqa: leading-underscore  # upstream name
+    ) -> (
+        int
+    ):  # noqa: leading-underscore  # upstream spelling, or the public name is already taken
         return 1
 
     def _validate_stream_latents(
         self, latents: torch.Tensor
-    ) -> None:  # noqa: leading-underscore  # upstream name
+    ) -> (
+        None
+    ):  # noqa: leading-underscore  # upstream spelling, or the public name is already taken
         if latents.ndim != 3 or int(latents.shape[1]) != self.latent_dim:
             raise ValueError(f"bad latents {tuple(latents.shape)}")
         else:
@@ -94,7 +98,7 @@ class FakeInference:
         self, latents: torch.Tensor, hidden: tuple[torch.Tensor, torch.Tensor]
     ) -> tuple[
         torch.Tensor, tuple[torch.Tensor, torch.Tensor]
-    ]:  # noqa: leading-underscore  # upstream name
+    ]:  # noqa: leading-underscore  # upstream spelling, or the public name is already taken
         batch, channels, frames = latents.shape
         self.batch_steps.append((batch, frames))
         decoder_input = latents.clone()
@@ -102,7 +106,9 @@ class FakeInference:
 
     def _decode_stream_window(
         self, window: torch.Tensor
-    ) -> torch.Tensor:  # noqa: leading-underscore  # upstream name
+    ) -> (
+        torch.Tensor
+    ):  # noqa: leading-underscore  # upstream spelling, or the public name is already taken
         return window[:, :1].repeat_interleave(self.hop_size, dim=-1)
 
 
