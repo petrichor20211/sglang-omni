@@ -7,7 +7,7 @@ import asyncio
 import io
 import json
 import wave
-from collections.abc import AsyncIterator, Iterable, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -19,12 +19,10 @@ from pydantic import JsonValue
 
 from sglang_omni.client.client import Client
 from sglang_omni.config.schema import PipelineConfig
-from sglang_omni.models.amphionlive.config import (
-    THINKER_STAGE,
-    AmphionLivePipelineConfig,
-)
+from sglang_omni.models.amphionlive.config import AmphionLivePipelineConfig
 from sglang_omni.models.amphionlive.frame_payloads import (
     AMPHIONLIVE_INSERT_FORMAT,
+    AMPHIONLIVE_OUTPUT_FORMAT,
     FRAME_DURATION_MS,
     INPUT_SAMPLE_RATE_HZ,
     PCM16_BYTES_PER_SAMPLE,
@@ -614,11 +612,16 @@ class TalkerSpeakingFeedbackState:
     observed_speaking: bool = False
     observed_reply_id: int | None = None
     observed_frame_index: int = 0
+    source_seq: int = -1
     synced_speaking: bool = False
     synced_reply_id: int | None = None
     control_seq: int = 0
 
     def observe(self, payload: Mapping[str, object], input_sequence: int) -> None:
+        if input_sequence < self.source_seq:
+            return
+        else:
+            self.source_seq = input_sequence
         self.observed_speaking = parse_bool_field(
             payload, "talker_speaking", default=False
         )
@@ -673,7 +676,6 @@ async def sync_talker_speaking_to_thinker(
     await client.control_session(
         session_identity,
         control_chunk,
-        stages=[THINKER_STAGE],
         should_preempt=False,
     )
     feedback_state.mark_synced(speaking, reply_id)
@@ -684,6 +686,7 @@ class AmphionLiveControlProxyClient:
 
     def __init__(self, client: Client) -> None:
         self.client: Client = client
+        self.publish: Callable[[OutputChunk], Awaitable[None]]
         self.feedback_by_session: dict[SessionIdentity, TalkerSpeakingFeedbackState] = (
             {}
         )
@@ -729,15 +732,16 @@ class AmphionLiveControlProxyClient:
         feedback_state = self.feedback_by_session.get(session_identity)
         async for output_chunk in self.client.session_outputs(session_identity):
             if (
-                feedback_state is not None
-                and output_chunk.kind != "input_done"
-                and isinstance(output_chunk.payload, Mapping)
-                and not output_chunk.payload.get("tool_output_rejected")
+                output_chunk.kind == "data"
+                and output_chunk.format == AMPHIONLIVE_OUTPUT_FORMAT
             ):
-                feedback_state.observe(output_chunk.payload, output_chunk.input_seq)
+                assert feedback_state is not None
+                source_seq = require_int(output_chunk.payload, "source_seq")
+                feedback_state.observe(output_chunk.payload, source_seq)
+                # note (yutong): Speech can arrive between units, after its source input_done.
+                await self.publish(replace(output_chunk, input_seq=source_seq))
             else:
-                pass
-            yield output_chunk
+                yield output_chunk
 
     async def control_session(
         self,
@@ -784,10 +788,16 @@ class AmphionLiveRealtimeAdapter(CoordinatorAdapter):
             stream_eos_outputs=True,
             limits=limits,
         )
+        client.publish = self.publish_speech
         self.input_lock: asyncio.Lock = asyncio.Lock()
         self.next_input_sequence: int = 0
         self.audio_end_ms: float = 0.0
         self.input_ended: bool = False
+
+    async def publish_speech(self, output: OutputChunk) -> None:
+        assert self.output_sink is not None
+        for event in self.output_converter(output):
+            await self.output_sink(event)
 
     async def build_open_request(self, config: SessionConfiguration) -> OmniRequest:
         extension = config.get("sglang", {})
@@ -875,11 +885,10 @@ def create_realtime_deployment(
             max_output_bytes=AMPHIONLIVE_MAX_OUTPUT_BYTES,
         )
     )
-    proxy_client = AmphionLiveControlProxyClient(client)
 
     def create_adapter() -> AmphionLiveRealtimeAdapter:
         return AmphionLiveRealtimeAdapter(
-            proxy_client, pipeline_config, resolved_limits
+            AmphionLiveControlProxyClient(client), pipeline_config, resolved_limits
         )
 
     return RealtimeDeployment(
