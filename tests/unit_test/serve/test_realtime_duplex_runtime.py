@@ -2486,3 +2486,20 @@ async def test_ordered_tool_input_skips_cancelled_result_without_separate_eos() 
         assert answers == [("call", "retry")]
         await receive_until(runtime, Drained)
         assert [unit.eos for unit in adapter.units] == [False, False, True]
+
+
+@pytest.mark.asyncio
+async def test_unordered_tool_result_after_input_end() -> None:
+    """Ending audio input must not block a direct tool response."""
+    answers: list[tuple[str, str]] = []
+
+    class DirectAdapter(GatedAdapter):
+        async def answer_call(self, call_id: str, output: str) -> None:
+            answers.append((call_id, output))
+
+    adapter = DirectAdapter([])
+    async with open_runtime(adapter) as runtime:
+        await runtime.end("end")
+        await runtime.answer_call("call", "answer")
+        assert answers == [("call", "answer")]
+        adapter.release.set()
