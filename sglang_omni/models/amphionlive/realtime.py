@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Native OpenAI realtime deployment and shared frame output decoding for AmphionLive-1.0."""
+"""Native OpenAI realtime deployment and frame events for AmphionLive-1.0."""
 
 from __future__ import annotations
 
@@ -30,8 +30,8 @@ from sglang_omni.models.amphionlive.frame_payloads import (
     TALKER_SPEAKING_CONTROL_TYPE,
     ReplyDoneReason,
     TalkerStepPayload,
+    ToolCallPayload,
 )
-from sglang_omni.models.amphionlive.json_fields import require_int
 from sglang_omni.models.amphionlive.talker_utils import (
     VOICE_FILENAME_SUFFIXES,
     decode_voice_clone_pcm16,
@@ -89,213 +89,6 @@ def native_terminal_for_reason(
         return NATIVE_TERMINAL_CUT
     else:
         return NATIVE_TERMINAL_COMPLETED
-
-
-@dataclass(frozen=True, kw_only=True)
-class AmphionLiveToolCall:
-    """One structured tool call emitted by the Thinker."""
-
-    name: str | None
-    arguments: dict[str, str]
-    text: str
-
-
-@dataclass(frozen=True, kw_only=True)
-class AmphionLiveFrameOutput:
-    """Validated per-frame terminal payload emitted by Stage 2 Talker."""
-
-    frame_index: int
-    reply_id: int | None
-    reply_started: bool
-    reply_forced: bool
-    reply_text_delta: str
-    reply_text: str
-    reply_finished: bool
-    reply_done_reason: ReplyDoneReason | None
-    previous_reply_finished: bool
-    previous_reply_id: int | None
-    previous_reply_text: str
-    previous_reply_done_reason: ReplyDoneReason | None
-    yield_fired: bool
-    yield_prob: float
-    tool_calls: tuple[AmphionLiveToolCall, ...]
-    pcm_patches: tuple[bytes, ...]
-    output_sample_rate_hz: int
-    micro_timings: dict[str, float]
-    talker_speaking: bool = False
-
-
-def parse_bool_field(
-    payload: Mapping[str, object],
-    field_name: str,
-    *,
-    default: bool,
-) -> bool:
-    raw_value = payload.get(field_name)
-    if raw_value is None:
-        return default
-    elif isinstance(raw_value, bool):
-        return raw_value
-    else:
-        raise ValueError(f"Expected boolean for {field_name}")
-
-
-def parse_optional_int_field(
-    payload: Mapping[str, object],
-    field_name: str,
-) -> int | None:
-    raw_value = payload.get(field_name)
-    if raw_value is None:
-        return None
-    elif isinstance(raw_value, int) and not isinstance(raw_value, bool):
-        return raw_value
-    else:
-        raise ValueError(f"Expected integer or None for {field_name}")
-
-
-def parse_int_field(
-    payload: Mapping[str, object],
-    field_name: str,
-    *,
-    default: int,
-) -> int:
-    parsed_value = parse_optional_int_field(payload, field_name)
-    if parsed_value is None:
-        return default
-    else:
-        return parsed_value
-
-
-def parse_optional_str_field(
-    payload: Mapping[str, object],
-    field_name: str,
-) -> str | None:
-    raw_value = payload.get(field_name)
-    if raw_value is None:
-        return None
-    elif isinstance(raw_value, str):
-        return raw_value
-    else:
-        raise ValueError(f"Expected string or None for {field_name}")
-
-
-def parse_str_field(
-    payload: Mapping[str, object],
-    field_name: str,
-    *,
-    default: str,
-) -> str:
-    parsed_value = parse_optional_str_field(payload, field_name)
-    if parsed_value is None:
-        return default
-    else:
-        return parsed_value
-
-
-def parse_tool_calls(raw_tool_calls: object) -> tuple[AmphionLiveToolCall, ...]:
-    if raw_tool_calls is None:
-        return ()
-    elif not isinstance(raw_tool_calls, list):
-        raise ValueError("Expected list for tool_calls")
-    else:
-        pass
-    parsed_calls: list[AmphionLiveToolCall] = []
-    for raw_call in raw_tool_calls:
-        if not isinstance(raw_call, Mapping):
-            raise ValueError("Each tool_calls entry must be a mapping")
-        else:
-            pass
-        call_name = parse_optional_str_field(raw_call, "name")
-        call_text = parse_str_field(raw_call, "text", default="")
-        raw_arguments = raw_call.get("arguments")
-        parsed_arguments: dict[str, str] = {}
-        if raw_arguments is None:
-            pass
-        elif isinstance(raw_arguments, Mapping):
-            for argument_name, argument_value in raw_arguments.items():
-                if not isinstance(argument_name, str):
-                    raise ValueError("Tool call argument names must be strings")
-                else:
-                    parsed_arguments[argument_name] = str(argument_value)
-        else:
-            raise ValueError("Tool call arguments must be a mapping")
-        parsed_calls.append(
-            AmphionLiveToolCall(
-                name=call_name,
-                arguments=parsed_arguments,
-                text=call_text,
-            )
-        )
-    return tuple(parsed_calls)
-
-
-def parse_pcm_patches(raw_patches: object) -> tuple[bytes, ...]:
-    if not isinstance(raw_patches, list):
-        raise ValueError("Expected list of bytes for pcm_patches")
-    else:
-        patches: list[bytes] = []
-    for patch_bytes in raw_patches:
-        if not isinstance(patch_bytes, bytes):
-            raise ValueError("Each pcm_patches entry must be bytes")
-        elif len(patch_bytes) % PCM16_BYTES_PER_SAMPLE != 0:
-            raise ValueError("PCM16 audio patch must have even byte length")
-        elif patch_bytes:
-            patches.append(patch_bytes)
-        else:
-            pass
-    return tuple(patches)
-
-
-def parse_micro_timings(raw_timings: object) -> dict[str, float]:
-    if raw_timings is None:
-        return {}
-    elif not isinstance(raw_timings, Mapping):
-        raise ValueError("Expected mapping for micro_timings")
-    else:
-        pass
-    timings: dict[str, float] = {}
-    for metric_name, metric_value in raw_timings.items():
-        if not isinstance(metric_name, str):
-            raise ValueError("micro_timings keys must be strings")
-        elif isinstance(metric_value, (int, float)) and not isinstance(
-            metric_value, bool
-        ):
-            timings[metric_name] = float(metric_value)
-        else:
-            raise ValueError(f"micro_timings[{metric_name}] must be numeric")
-    return timings
-
-
-def parse_amphionlive_output_chunk(
-    output_chunk: OutputChunk,
-) -> AmphionLiveFrameOutput:
-    """Validate and decode a terminal OutputChunk into AmphionLiveFrameOutput."""
-    frame: TalkerStepPayload = output_chunk.payload
-    if not isinstance(frame, Mapping):
-        raise ValueError("AmphionLive terminal payload must be a mapping")
-    else:
-        pass
-    return AmphionLiveFrameOutput(
-        frame_index=require_int(frame, "frame_index"),
-        reply_id=frame["reply_id"],
-        reply_started=frame["reply_started"],
-        reply_forced=frame["reply_forced"],
-        reply_text_delta=frame["reply_text_delta"],
-        reply_text=frame["reply_text"],
-        reply_finished=frame["reply_finished"],
-        reply_done_reason=frame["reply_done_reason"],
-        previous_reply_finished=frame["previous_reply_finished"],
-        previous_reply_id=frame["previous_reply_id"],
-        previous_reply_text=frame["previous_reply_text"],
-        previous_reply_done_reason=frame["previous_reply_done_reason"],
-        yield_fired=frame["yield_fired"],
-        yield_prob=frame["yield_prob"],
-        tool_calls=parse_tool_calls(frame["tool_calls"]),
-        pcm_patches=parse_pcm_patches(frame["pcm_patches"]),
-        output_sample_rate_hz=frame["output_sample_rate_hz"],
-        micro_timings=parse_micro_timings(frame["micro_timings"]),
-        talker_speaking=frame["talker_speaking"],
-    )
 
 
 def strip_voice_suffix(stem: str) -> str:
@@ -460,12 +253,8 @@ class AmphionLiveOutputConverter:
     def emit_tool_call_events(
         self,
         session_identity: SessionIdentity,
-        tool_call: AmphionLiveToolCall,
+        tool_call: ToolCallPayload,
     ) -> list[OutputEvent]:
-        if not tool_call.name:
-            raise ValueError("A function call requires a name")
-        else:
-            pass
         standalone = self.response_id is None
         events = self.open_response(session_identity, None) if standalone else []
         assert self.response_id is not None
@@ -478,8 +267,8 @@ class AmphionLiveOutputConverter:
                 item_id=f"{call_id}-item",
                 output_index=self.response_call_count,
                 call_id=call_id,
-                name=tool_call.name,
-                arguments=json.dumps(tool_call.arguments, ensure_ascii=False),
+                name=tool_call["name"],
+                arguments=json.dumps(tool_call["arguments"], ensure_ascii=False),
             )
         )
         if standalone:
@@ -489,14 +278,13 @@ class AmphionLiveOutputConverter:
         return events
 
     def __call__(self, output_chunk: OutputChunk) -> Iterable[OutputEvent]:
-        if isinstance(output_chunk.payload, Mapping) and output_chunk.payload.get(
-            "tool_output_rejected"
-        ):
+        if not isinstance(output_chunk.payload, Mapping):
+            raise ValueError("AmphionLive terminal payload must be a mapping")
+        elif output_chunk.payload.get("tool_output_rejected"):
             self.tool_output_rejected = True
             return []
         else:
-            pass
-        frame_output = parse_amphionlive_output_chunk(output_chunk)
+            frame: TalkerStepPayload = output_chunk.payload
         session_identity = output_chunk.session_identity
         if (
             self.session_identity is not None
@@ -512,21 +300,21 @@ class AmphionLiveOutputConverter:
         self.session_identity = session_identity
         events: list[OutputEvent] = []
 
-        if frame_output.previous_reply_finished and self.response_id is not None:
+        if frame["previous_reply_finished"] and self.response_id is not None:
             previous_status, previous_reason = native_terminal_for_reason(
-                frame_output.previous_reply_done_reason
+                frame["previous_reply_done_reason"]
             )
             events.extend(
                 self.close_response(
                     status=previous_status,
                     reason=previous_reason,
-                    final_text=frame_output.previous_reply_text,
+                    final_text=frame["previous_reply_text"],
                 )
             )
         else:
             pass
 
-        if frame_output.reply_started:
+        if frame["reply_started"]:
             if self.response_id is not None:
                 close_status, close_reason = NATIVE_TERMINAL_COMPLETED
                 events.extend(
@@ -537,54 +325,50 @@ class AmphionLiveOutputConverter:
                 )
             else:
                 pass
-            events.extend(self.open_response(session_identity, frame_output.reply_id))
+            events.extend(self.open_response(session_identity, frame["reply_id"]))
         else:
             pass
 
-        if frame_output.reply_text_delta or frame_output.pcm_patches:
+        if frame["reply_text_delta"] or frame["pcm_patches"]:
             if self.response_id is None:
-                events.extend(
-                    self.open_response(session_identity, frame_output.reply_id)
-                )
+                events.extend(self.open_response(session_identity, frame["reply_id"]))
             else:
                 pass
             assert self.response_id is not None and self.item_id is not None
-            if frame_output.reply_text_delta:
-                self.transcript += frame_output.reply_text_delta
+            if frame["reply_text_delta"]:
+                self.transcript += frame["reply_text_delta"]
                 events.append(
-                    TextDelta(
-                        self.response_id, self.item_id, frame_output.reply_text_delta
-                    )
+                    TextDelta(self.response_id, self.item_id, frame["reply_text_delta"])
                 )
             else:
                 pass
-            for patch_bytes in frame_output.pcm_patches:
+            for patch_bytes in frame["pcm_patches"]:
                 self.has_audio = True
                 events.append(AudioDelta(self.response_id, self.item_id, patch_bytes))
         else:
             pass
 
-        for tool_call in frame_output.tool_calls:
+        for tool_call in frame["tool_calls"]:
             events.extend(self.emit_tool_call_events(session_identity, tool_call))
 
-        if frame_output.yield_fired and self.response_id is not None:
+        if frame["yield_fired"] and self.response_id is not None:
             cut_status, cut_reason = NATIVE_TERMINAL_CUT
             events.extend(
                 self.close_response(
                     status=cut_status,
                     reason=cut_reason,
-                    final_text=frame_output.reply_text,
+                    final_text=frame["reply_text"],
                 )
             )
-        elif frame_output.reply_finished and self.response_id is not None:
+        elif frame["reply_finished"] and self.response_id is not None:
             done_status, done_reason = native_terminal_for_reason(
-                frame_output.reply_done_reason
+                frame["reply_done_reason"]
             )
             events.extend(
                 self.close_response(
                     status=done_status,
                     reason=done_reason,
-                    final_text=frame_output.reply_text,
+                    final_text=frame["reply_text"],
                 )
             )
         else:
@@ -592,13 +376,13 @@ class AmphionLiveOutputConverter:
 
         if output_chunk.eos and self.response_id is not None:
             eos_status, eos_reason = native_terminal_for_reason(
-                frame_output.reply_done_reason
+                frame["reply_done_reason"]
             )
             events.extend(
                 self.close_response(
                     status=eos_status,
                     reason=eos_reason,
-                    final_text=frame_output.reply_text,
+                    final_text=frame["reply_text"],
                 )
             )
         else:
@@ -618,19 +402,14 @@ class TalkerSpeakingFeedbackState:
     synced_reply_id: int | None = None
     control_seq: int = 0
 
-    def observe(self, payload: Mapping[str, object], input_sequence: int) -> None:
-        if input_sequence < self.source_seq:
+    def observe(self, frame: TalkerStepPayload) -> None:
+        if frame["source_seq"] < self.source_seq:
             return
         else:
-            self.source_seq = input_sequence
-        self.observed_speaking = parse_bool_field(
-            payload, "talker_speaking", default=False
-        )
-        self.observed_reply_id = parse_optional_int_field(payload, "reply_id")
-        self.observed_frame_index = max(
-            self.observed_frame_index,
-            parse_int_field(payload, "frame_index", default=input_sequence),
-        )
+            self.source_seq = frame["source_seq"]
+        self.observed_speaking = frame["talker_speaking"]
+        self.observed_reply_id = frame["reply_id"]
+        self.observed_frame_index = max(self.observed_frame_index, frame["frame_index"])
 
     def build_pending_control_chunk(self) -> tuple[TimedChunk, bool, int | None] | None:
         speaking_changed = self.observed_speaking != self.synced_speaking
@@ -737,8 +516,7 @@ class AmphionLiveControlProxyClient:
                 and output_chunk.format == AMPHIONLIVE_OUTPUT_FORMAT
             ):
                 assert feedback_state is not None
-                source_seq = require_int(output_chunk.payload, "source_seq")
-                feedback_state.observe(output_chunk.payload, source_seq)
+                feedback_state.observe(output_chunk.payload)
                 # note (yutong): Feedback follows synthesis; wire events keep the graph delivery sequence.
                 await self.publish(output_chunk)
             else:
@@ -931,10 +709,8 @@ __all__ = [
     "AMPHIONLIVE_MAX_OUTPUT_BYTES",
     "AMPHIONLIVE_MAX_OUTPUT_CHUNKS",
     "AmphionLiveControlProxyClient",
-    "AmphionLiveFrameOutput",
     "AmphionLiveOutputConverter",
     "AmphionLiveRealtimeAdapter",
-    "AmphionLiveToolCall",
     "NATIVE_TERMINAL_COMPLETED",
     "NATIVE_TERMINAL_CUT",
     "TALKER_SPEAKING_CONTROL_TYPE",
@@ -944,6 +720,5 @@ __all__ = [
     "decode_reference_wav_to_pcm16",
     "discover_packaged_voices",
     "native_terminal_for_reason",
-    "parse_amphionlive_output_chunk",
     "sync_talker_speaking_to_thinker",
 ]
