@@ -739,8 +739,8 @@ class AmphionLiveControlProxyClient:
                 assert feedback_state is not None
                 source_seq = require_int(output_chunk.payload, "source_seq")
                 feedback_state.observe(output_chunk.payload, source_seq)
-                # note (yutong): Speech can arrive between units, after its source input_done.
-                await self.publish(replace(output_chunk, input_seq=source_seq))
+                # note (yutong): Feedback follows synthesis; wire events keep the graph delivery sequence.
+                await self.publish(output_chunk)
             else:
                 yield output_chunk
 
@@ -792,20 +792,19 @@ class AmphionLiveRealtimeAdapter(CoordinatorAdapter):
         client.publish = self.publish_speech
         self.input_lock: asyncio.Lock = asyncio.Lock()
         self.next_input_sequence: int = 0
-        self.speech_units: deque[Unit] = deque()
+        self.delivery_units: deque[Unit] = deque()
         self.audio_end_ms: float = 0.0
         self.input_ended: bool = False
 
     async def publish_speech(self, output: OutputChunk) -> None:
         assert self.output_sink is not None
-        # note (yutong): Speech advances in order but may skip interrupted frames.
-        # Retain the source unit through the last PCM packet, including EOS drain.
+        # note (yutong): Late speech can arrive after input_done clears active_unit.
         while (
-            self.speech_units
-            and self.speech_units[0].pipeline_sequence < output.input_seq
+            self.delivery_units
+            and self.delivery_units[0].pipeline_sequence < output.input_seq
         ):
-            self.speech_units.popleft()
-        unit = self.speech_units[0] if self.speech_units else None
+            self.delivery_units.popleft()
+        unit = self.delivery_units[0] if self.delivery_units else None
         if unit is not None and unit.pipeline_sequence != output.input_seq:
             unit = None
         else:
@@ -825,7 +824,7 @@ class AmphionLiveRealtimeAdapter(CoordinatorAdapter):
     async def process(self, unit: Unit) -> int:
         async with self.input_lock:
             unit = replace(unit, input_sequence=self.next_input_sequence)
-            self.speech_units.append(replace(unit, pcm=b"", images=()))
+            self.delivery_units.append(replace(unit, pcm=b"", images=()))
             consumed = await super().process(unit)
             self.next_input_sequence += 1
             self.audio_end_ms = samples_to_ms(
