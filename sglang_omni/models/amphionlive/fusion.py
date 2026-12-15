@@ -187,12 +187,12 @@ class UserChannelFusion(nn.Module):
         self,
         hidden_size: int,
         *,
-        dim: int = 1024,
+        dim: int = AmphionLiveSpec.fusion_dim,
         window_frames: int = 38,
         num_layers: int = DEFAULT_FUSION_LAYERS,
         num_heads: int = DEFAULT_FUSION_HEADS,
         ffn_mult: int = DEFAULT_FUSION_FFN_MULT,
-        open_user_norm: bool = False,
+        open_user_norm: bool = AmphionLiveSpec.open_user_norm,
     ) -> None:
         super().__init__()
         self.hidden_size: int = int(hidden_size)
@@ -385,13 +385,13 @@ class CausalAudioYieldHead(nn.Module):
         hidden_size: int,
         audio_dim: int,
         *,
-        dim: int = 1024,
-        window_frames: int = 37,
-        num_layers: int = 4,
-        num_heads: int = 8,
-        ffn_mult: int = 4,
-        banded: bool = True,
-        null_hidden: bool = True,
+        dim: int = YieldAudioSpec.dim,
+        window_frames: int = YieldAudioSpec.window_frames,
+        num_layers: int = YieldAudioSpec.num_layers,
+        num_heads: int = YieldAudioSpec.num_heads,
+        ffn_mult: int = YieldAudioSpec.ffn_mult,
+        banded: bool = YieldAudioSpec.banded,
+        null_hidden: bool = YieldAudioSpec.null_hidden,
     ) -> None:
         super().__init__()
         dimension_values = (

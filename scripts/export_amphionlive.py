@@ -22,6 +22,7 @@ from sglang_omni.models.amphionlive.spec import (
     SUPPORTED_BACKBONE_MODEL_TYPES,
     AmphionLiveSpec,
     FrontendContract,
+    YieldAudioSpec,
 )
 from sglang_omni.models.amphionlive.talker_utils import TEXT_COND_END_TOKEN
 
@@ -38,9 +39,9 @@ DEFAULT_CONTRACT_PATH = (
     / "frontend_contract_v5_1.json"
 )
 
-DEFAULT_ATT_CONTEXT_SIZE: list[int] = [56, 1]
-DEFAULT_ENCODER_PRIME_FRAMES = 76
-DEFAULT_USER_FRAME_LAG = 1
+DEFAULT_ATT_CONTEXT_SIZE: list[int] = list(AmphionLiveSpec.att_context_size)
+DEFAULT_ENCODER_PRIME_FRAMES = AmphionLiveSpec.encoder_prime_frames
+DEFAULT_USER_FRAME_LAG = AmphionLiveSpec.user_frame_lag
 DEFAULT_DOTS_YIELD_TOKEN = "<|audio_gen_yield|>"
 
 THINKER_METADATA_FILES: tuple[str, ...] = (
@@ -181,7 +182,7 @@ def merge_duplex_heads(
             int(merged[weight_name].shape[1]) - 1 for weight_name in fusion_bias_weights
         )
     else:
-        fusion_window_frames = 37
+        fusion_window_frames = AmphionLiveSpec.fusion_window_frames
 
     yield_layer_indices = sorted(
         {
@@ -214,7 +215,7 @@ def merge_duplex_heads(
                 for weight_name in yield_bias_weights
             )
         else:
-            head_count = 8
+            head_count = YieldAudioSpec.num_heads
             yield_window_frames = fusion_window_frames
         yield_audio_config = {
             "audio_dim": yield_audio_dimension,
@@ -420,10 +421,18 @@ def export_hf_bundle(
     else:
         voices_target.mkdir(parents=True, exist_ok=True)
 
-    speech_delay_frames = int(duplex_config.get("speech_delay_frames", 1))
-    header_frames = int(duplex_config.get("header_frames", 0))
+    speech_delay_frames = int(
+        duplex_config.get("speech_delay_frames", AmphionLiveSpec.speech_delay_frames)
+    )
+    header_frames = int(
+        duplex_config.get("header_frames", AmphionLiveSpec.header_frames)
+    )
     talker_number_words = bool(duplex_config.get("talker_number_words", True))
-    fused_call_after_reply = bool(duplex_config.get("fused_call_after_reply", True))
+    fused_call_after_reply = bool(
+        duplex_config.get(
+            "fused_call_after_reply", AmphionLiveSpec.fused_call_after_reply
+        )
+    )
 
     manifest: dict[str, JsonValue] = {
         "format": "amphionlive_export_v1",

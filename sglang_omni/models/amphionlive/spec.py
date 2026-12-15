@@ -15,6 +15,7 @@ from sglang_omni.utils.json import JsonValue
 INPUT_SAMPLE_RATE_HZ = 16000
 OUTPUT_SAMPLE_RATE_HZ = 48000
 DEFAULT_MAX_PATCHES = 500
+DEFAULT_YIELD_AUDIO_BANDED = True
 MAX_SPEECH_GRACE_FRAMES = 20
 FRAME_DURATION_MS = 80
 FRAME_SAMPLES = 1280
@@ -335,23 +336,23 @@ class YieldAudioSpec:
     num_heads: int = 8
     ffn_mult: int = 4
     null_hidden: bool = True
-    banded: bool = True
+    banded: bool = DEFAULT_YIELD_AUDIO_BANDED
 
     @classmethod
     def from_mapping(
         cls,
         raw_mapping: Mapping[str, object],
         *,
-        banded: bool = True,
+        banded: bool = DEFAULT_YIELD_AUDIO_BANDED,
     ) -> YieldAudioSpec:
         return cls(
-            audio_dim=optional_int(raw_mapping, "audio_dim", 1024),
-            dim=optional_int(raw_mapping, "dim", 1024),
-            window_frames=optional_int(raw_mapping, "window_frames", 37),
-            num_layers=optional_int(raw_mapping, "num_layers", 4),
-            num_heads=optional_int(raw_mapping, "num_heads", 8),
-            ffn_mult=optional_int(raw_mapping, "ffn_mult", 4),
-            null_hidden=optional_bool(raw_mapping, "null_hidden", True),
+            audio_dim=optional_int(raw_mapping, "audio_dim", cls.audio_dim),
+            dim=optional_int(raw_mapping, "dim", cls.dim),
+            window_frames=optional_int(raw_mapping, "window_frames", cls.window_frames),
+            num_layers=optional_int(raw_mapping, "num_layers", cls.num_layers),
+            num_heads=optional_int(raw_mapping, "num_heads", cls.num_heads),
+            ffn_mult=optional_int(raw_mapping, "ffn_mult", cls.ffn_mult),
+            null_hidden=optional_bool(raw_mapping, "null_hidden", cls.null_hidden),
             banded=banded,
         )
 
@@ -440,26 +441,13 @@ class DecodePresetSpec:
 
 
 DECODE_PRESET_V3 = DecodePresetSpec(
-    yield_readout="real",
     yield_threshold=0.25,
-    yield_window=3,
     min_user_speech_frames=0,
     yield_speech_grace_frames=0,
-    start_pad_bias=-1.5,
     bias_window_start_frames=6,
-    bias_window_end_frames=38,
 )
 
-DECODE_PRESET_V4_1 = DecodePresetSpec(
-    yield_readout="real",
-    yield_threshold=0.03,
-    yield_window=3,
-    min_user_speech_frames=3,
-    yield_speech_grace_frames=3,
-    start_pad_bias=-1.5,
-    bias_window_start_frames=10,
-    bias_window_end_frames=38,
-)
+DECODE_PRESET_V4_1 = DecodePresetSpec()
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -541,7 +529,9 @@ class AmphionLiveSpec:
                 f"expected one of {SUPPORTED_BACKBONE_MODEL_TYPES}"
             )
 
-        raw_att_context = raw_manifest.get("att_context_size", [56, 1])
+        raw_att_context = raw_manifest.get(
+            "att_context_size", list(cls.att_context_size)
+        )
         if not isinstance(raw_att_context, list) or len(raw_att_context) != 2:
             raise ValueError("att_context_size must be a 2-element list of integers")
         else:
@@ -557,7 +547,9 @@ class AmphionLiveSpec:
                 att_context_size = (left_context, right_context)
 
         raw_yield_config = raw_manifest.get("yield_audio_config")
-        yield_audio_banded = optional_bool(raw_manifest, "yield_audio_banded", True)
+        yield_audio_banded = optional_bool(
+            raw_manifest, "yield_audio_banded", YieldAudioSpec.banded
+        )
         if raw_yield_config is None:
             yield_audio: YieldAudioSpec | None = None
         elif isinstance(raw_yield_config, Mapping):
@@ -598,19 +590,31 @@ class AmphionLiveSpec:
             im_end_token_id=require_int(raw_manifest, "im_end_id"),
             tool_open_token_id=require_int(raw_manifest, "tool_open_id"),
             tool_close_token_id=require_int(raw_manifest, "tool_close_id"),
-            speech_delay_frames=optional_int(raw_manifest, "speech_delay_frames", 1),
-            user_frame_lag=optional_int(raw_manifest, "user_frame_lag", 1),
-            encoder_prime_frames=optional_int(raw_manifest, "encoder_prime_frames", 76),
+            speech_delay_frames=optional_int(
+                raw_manifest, "speech_delay_frames", cls.speech_delay_frames
+            ),
+            user_frame_lag=optional_int(
+                raw_manifest, "user_frame_lag", cls.user_frame_lag
+            ),
+            encoder_prime_frames=optional_int(
+                raw_manifest, "encoder_prime_frames", cls.encoder_prime_frames
+            ),
             att_context_size=att_context_size,
-            encoder_dim=optional_int(raw_manifest, "encoder_dim", 1024),
-            fusion_dim=optional_int(raw_manifest, "fusion_dim", 1024),
-            fusion_window_frames=optional_int(raw_manifest, "fusion_window_frames", 37),
-            open_user_norm=optional_bool(raw_manifest, "open_user_norm", False),
+            encoder_dim=optional_int(raw_manifest, "encoder_dim", cls.encoder_dim),
+            fusion_dim=optional_int(raw_manifest, "fusion_dim", cls.fusion_dim),
+            fusion_window_frames=optional_int(
+                raw_manifest, "fusion_window_frames", cls.fusion_window_frames
+            ),
+            open_user_norm=optional_bool(
+                raw_manifest, "open_user_norm", cls.open_user_norm
+            ),
             yield_audio=yield_audio,
             fused_call_after_reply=optional_bool(
-                raw_manifest, "fused_call_after_reply", True
+                raw_manifest, "fused_call_after_reply", cls.fused_call_after_reply
             ),
-            header_frames=optional_int(raw_manifest, "header_frames", 0),
+            header_frames=optional_int(
+                raw_manifest, "header_frames", cls.header_frames
+            ),
             decode_preset=decode_preset,
             frontend_contract_sha256=frontend_contract_sha256,
         )
