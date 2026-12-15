@@ -292,12 +292,9 @@ def build_silence_prime_snapshot(
             else:
                 pass
 
-    if produced_frames != prime_frames:
-        raise ValueError(
-            f"Encoder silence prime requested {prime_frames} frames, produced {produced_frames}"
-        )
-    else:
-        pass
+    assert (
+        produced_frames == prime_frames
+    ), f"Encoder silence prime requested {prime_frames} frames, produced {produced_frames}"
 
     snapshot = SilencePrimeSnapshot(
         prime_frames=prime_frames,

@@ -94,11 +94,13 @@ class SessionPromptLayout:
             tokenize=False,
             enable_thinking=False,
         )
-        assistant_section = rendered_probe.split("<|im_end|>", 1)[1]
-        reply_header, reply_tail = assistant_section.split("A", 1)
-        if not reply_header.startswith(
-            "<|im_start|>assistant"
-        ) or not reply_tail.startswith("<|im_end|>"):
+        _, user_end, assistant_section = rendered_probe.partition("<|im_end|>")
+        reply_header, _, reply_tail = assistant_section.partition("A")
+        if (
+            not user_end
+            or not reply_header.startswith("<|im_start|>assistant")
+            or not reply_tail.startswith("<|im_end|>")
+        ):
             raise ValueError(f"Unexpected chat template layout: {rendered_probe!r}")
         else:
             pass
