@@ -21,11 +21,7 @@ from sglang_omni.models.amphionlive.fusion import (
     DuplexHeads,
     validate_null_logit_penalty,
 )
-from sglang_omni.models.amphionlive.json_fields import (
-    optional_bool,
-    optional_float,
-    optional_int,
-)
+from sglang_omni.models.amphionlive.json_fields import read_bool, read_float, read_int
 from sglang_omni.models.amphionlive.prefill_fusion import AmphionLiveUnitRequestData
 from sglang_omni.models.amphionlive.prompt_layout import (
     SessionMode,
@@ -170,40 +166,38 @@ class AmphionLiveThinkerAdapter(
             "bias_window" not in decode_overrides
             or decode_overrides["bias_window"] is not None
         )
-        idle_pause = optional_bool(
+        idle_pause = read_bool(
             session_parameters, "idle_pause", self.default_idle_pause
         )
-        replay_barge_in = optional_bool(decode_overrides, "replay_barge_in", True)
+        replay_barge_in = read_bool(decode_overrides, "replay_barge_in", True)
         replay_max_frames = max(
             1,
-            optional_int(
-                decode_overrides, "replay_max_frames", DEFAULT_REPLAY_MAX_FRAMES
-            ),
+            read_int(decode_overrides, "replay_max_frames", DEFAULT_REPLAY_MAX_FRAMES),
         )
         max_tool_tokens = max(
             1,
-            optional_int(decode_overrides, "max_tool_tokens", DEFAULT_MAX_TOOL_TOKENS),
+            read_int(decode_overrides, "max_tool_tokens", DEFAULT_MAX_TOOL_TOKENS),
         )
-        voice_rms_threshold = optional_float(
+        voice_rms_threshold = read_float(
             decode_overrides, "voice_rms", DEFAULT_VOICE_RMS_THRESHOLD
         )
         null_logit_penalty = validate_null_logit_penalty(
-            optional_float(decode_overrides, "yield_null_logit_penalty", 0.0)
+            read_float(decode_overrides, "yield_null_logit_penalty", 0.0)
         )
         force_reply_frames = seconds_to_frame_count(
-            optional_float(decode_overrides, "force_reply_after", 0.0)
+            read_float(decode_overrides, "force_reply_after", 0.0)
         )
         force_min_speech_blocks = max(
             1,
             seconds_to_frame_count(
-                optional_float(decode_overrides, "force_min_speech", 0.4)
+                read_float(decode_overrides, "force_min_speech", 0.4)
             ),
         )
         force_result_frames = seconds_to_frame_count(
-            optional_float(decode_overrides, "force_result_after", 0.0)
+            read_float(decode_overrides, "force_result_after", 0.0)
         )
         force_yield_blocks = seconds_to_frame_count(
-            optional_float(decode_overrides, "force_yield_after", 0.0)
+            read_float(decode_overrides, "force_yield_after", 0.0)
         )
 
         self.states[session_identity] = AmphionLiveSessionState(
@@ -293,12 +287,10 @@ class AmphionLiveThinkerAdapter(
         state: AmphionLiveSessionState,
         payload_mapping: PerceptionFramePayload,
     ) -> tuple[bool, bool]:
-        block_rms = optional_float(payload_mapping, "block_rms", 0.0)
+        block_rms = read_float(payload_mapping, "block_rms", 0.0)
         energy_speech = block_rms >= state.voice_rms_threshold
-        is_listening = optional_bool(
-            payload_mapping, "is_listening_speech", energy_speech
-        )
-        is_talking_over = optional_bool(
+        is_listening = read_bool(payload_mapping, "is_listening_speech", energy_speech)
+        is_talking_over = read_bool(
             payload_mapping, "is_talking_over_speech", energy_speech
         )
         return is_listening, is_talking_over

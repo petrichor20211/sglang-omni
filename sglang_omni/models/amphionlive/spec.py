@@ -12,7 +12,7 @@ from typing import Annotated, Literal
 from pydantic import Field, StrictBool, StrictFloat, StrictInt, TypeAdapter
 from pydantic.dataclasses import dataclass
 
-from sglang_omni.models.amphionlive.json_fields import optional_bool
+from sglang_omni.models.amphionlive.json_fields import read_bool
 from sglang_omni.utils.json import JsonValue
 
 BIAS_WINDOW = TypeAdapter(tuple[StrictInt, StrictInt])
@@ -156,7 +156,7 @@ class AmphionLiveSpec:
         else:
             pass
 
-        banded = optional_bool(manifest, "yield_audio_banded", YieldAudioSpec.banded)
+        banded = read_bool(manifest, "yield_audio_banded", YieldAudioSpec.banded)
         audio_config = manifest.get("yield_audio_config")
         if audio_config is None:
             yield_audio = None

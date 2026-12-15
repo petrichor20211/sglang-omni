@@ -14,7 +14,7 @@ from sglang_omni.models.amphionlive.frame_payloads import (
     FRAME_DURATION_MS,
     ThinkerFramePayload,
 )
-from sglang_omni.models.amphionlive.json_fields import require_float, require_int
+from sglang_omni.models.amphionlive.json_fields import read_float, read_int
 from sglang_omni.models.amphionlive.spec import DEFAULT_MAX_PATCHES
 from sglang_omni.models.amphionlive.talker_runner import (
     SpeechReply,
@@ -88,9 +88,9 @@ class SpeechAdapter(ARSessionAdapter):
         if decode is not None and not isinstance(decode, Mapping):
             raise ValueError("decode session parameter must be a mapping")
         elif decode is not None and decode.get("eos_threshold") is not None:
-            threshold = require_float(decode, "eos_threshold")
+            threshold = read_float(decode, "eos_threshold")
         elif params.get("eos_threshold") is not None:
-            threshold = require_float(params, "eos_threshold")
+            threshold = read_float(params, "eos_threshold")
         else:
             threshold = self.eos_threshold
         if not 0 <= threshold <= 1:
@@ -107,9 +107,7 @@ class SpeechAdapter(ARSessionAdapter):
             guidance_scale=DEFAULT_GUIDANCE_SCALE,
             eos_threshold=threshold,
             num_steps=self.ode_steps,
-            seed=(
-                require_int(params, "seed") if params.get("seed") is not None else None
-            ),
+            seed=(read_int(params, "seed") if params.get("seed") is not None else None),
         )
         self.sessions[session_identity] = SpeechSession(state)
 

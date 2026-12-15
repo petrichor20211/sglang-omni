@@ -14,7 +14,7 @@ from sglang_omni.models.amphionlive.frame_payloads import (
     ThinkerFramePayload,
     ToolRejectionPayload,
 )
-from sglang_omni.models.amphionlive.json_fields import optional_bool, optional_int
+from sglang_omni.models.amphionlive.json_fields import read_bool, read_int
 from sglang_omni.models.amphionlive.prefill_fusion import AmphionLiveUnitRequestData
 from sglang_omni.models.amphionlive.reply_text import decode_tokens_text
 from sglang_omni.models.amphionlive.session_requests import FrameCheckpoint
@@ -219,11 +219,11 @@ class SessionResultsMixin:
         else:
             pass
         micro_timings = self.extract_micro_timings(payload_mapping)
-        eos = optional_bool(payload_mapping, "eos", bool(chunk.eos))
+        eos = read_bool(payload_mapping, "eos", bool(chunk.eos))
         frame_index = (
             state.frame_index
             if eos and payload_mapping.get("encoder_frame") is None
-            else optional_int(payload_mapping, "frame_index", state.frame_index)
+            else read_int(payload_mapping, "frame_index", state.frame_index)
         )
         if eos and state.active_reply is not None:
             closed_reply = state.active_reply

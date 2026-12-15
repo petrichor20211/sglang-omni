@@ -16,7 +16,7 @@ from transformers import PreTrainedTokenizerBase
 from sglang_omni.admission import ContextExhaustedError
 from sglang_omni.models.amphionlive.frame_payloads import PerceptionFramePayload
 from sglang_omni.models.amphionlive.fusion import DuplexHeads
-from sglang_omni.models.amphionlive.json_fields import optional_bool
+from sglang_omni.models.amphionlive.json_fields import read_bool
 from sglang_omni.models.amphionlive.prefill_fusion import (
     AmphionLiveUnitRequestData,
     PendingPrefillFusionPlan,
@@ -318,7 +318,7 @@ class SessionRequestsMixin:
         )
 
         sglang_request = self.make_request(payload, opening_token_ids, max_burst_tokens)
-        unit_eos = optional_bool(payload_mapping, "eos", bool(chunk.eos))
+        unit_eos = read_bool(payload_mapping, "eos", bool(chunk.eos))
         return AmphionLiveUnitRequestData(
             req=sglang_request,
             input_ids=torch.tensor(opening_token_ids, dtype=torch.long),
