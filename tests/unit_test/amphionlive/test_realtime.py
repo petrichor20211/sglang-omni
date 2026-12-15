@@ -124,7 +124,7 @@ def test_pipeline_registry_and_launch_yamls(
     assert isinstance(config, expected_cls)
     assert Path(config.model_path) == Path(bundle_name)
     assert (
-        round(sum(float(stage.gpu_memory_fraction) for stage in config.stages), 6)
+        round(sum(float(stage.gpu_memory_fraction or 0) for stage in config.stages), 6)
         <= 0.90
     )
     assert config.output_sample_rate_hz == 48000

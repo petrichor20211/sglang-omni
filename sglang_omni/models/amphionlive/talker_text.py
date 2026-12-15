@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 
 from transformers import PreTrainedTokenizerBase
 
-from sglang_omni.models.amphionlive.talker_utils import (
+from sglang_omni.models.amphionlive.talker_numerals import (
     spoken_number_words,
     stable_text_length,
 )
