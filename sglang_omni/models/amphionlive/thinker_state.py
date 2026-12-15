@@ -41,16 +41,16 @@ class AmphionLiveSessionState:
     decode_preset: DecodePresetSpec
     system_ids: list[int]
     previous_token_id: int
-    idle_pause: bool = False
-    replay_barge_in: bool = True
-    replay_max_frames: int = DEFAULT_REPLAY_MAX_FRAMES
-    max_tool_tokens: int = DEFAULT_MAX_TOOL_TOKENS
-    voice_rms_threshold: float = DEFAULT_VOICE_RMS_THRESHOLD
-    yield_null_logit_penalty: float = 0.0
-    force_reply_frames: int = 0
-    force_min_speech_blocks: int = 5
-    force_result_frames: int = 0
-    force_yield_blocks: int = 0
+    idle_pause: bool
+    replay_barge_in: bool
+    replay_max_frames: int
+    max_tool_tokens: int
+    voice_rms_threshold: float
+    yield_null_logit_penalty: float
+    force_reply_frames: int
+    force_min_speech_blocks: int
+    force_result_frames: int
+    force_yield_blocks: int
     apply_bias_window: bool = True
     fusion_rows: list[torch.Tensor] = field(default_factory=list)
     opening_chunk: TimedChunk | None = None

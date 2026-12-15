@@ -18,10 +18,6 @@ from transformers import PreTrainedTokenizerBase
 from sglang_omni.model_runner.base import ModelRunner
 from sglang_omni.model_runner.model_worker import ModelWorker
 from sglang_omni.models.amphionlive.config import (
-    DEFAULT_COALESCE_MS,
-    DEFAULT_ENABLE_CUDA_GRAPH,
-    DEFAULT_IDLE_PAUSE,
-    DEFAULT_MAX_SESSIONS,
     EXTRA_THINKER_REQUEST_SLOTS,
     QuantizationKind,
     thinker_server_defaults,
@@ -55,6 +51,7 @@ from sglang_omni.scheduling.sglang_backend.output_processor import SGLangOutputP
 from sglang_omni.utils.device import resolve_concrete_device
 
 DEFAULT_CONTEXT_LENGTH = 16384
+KV_TOKENS_PER_SESSION = 4096
 EngineOverrideValue = str | int | float | bool | list[int] | list[str] | None
 
 
@@ -100,11 +97,11 @@ class AmphionLiveThinkerEngineBuilder(
         self,
         spec: AmphionLiveSpec,
         *,
-        max_open_sessions: int = DEFAULT_MAX_SESSIONS,
-        idle_pause: bool = DEFAULT_IDLE_PAUSE,
-        quantization: QuantizationKind | None = None,
-        enable_prefill_cuda_graph: bool = DEFAULT_ENABLE_CUDA_GRAPH,
-        prefill_coalesce_wait_ms: float = DEFAULT_COALESCE_MS,
+        max_open_sessions: int,
+        idle_pause: bool,
+        quantization: QuantizationKind | None,
+        enable_prefill_cuda_graph: bool,
+        prefill_coalesce_wait_ms: float,
     ) -> None:
         self.spec: AmphionLiveSpec = spec
         self.max_open_sessions: int = max(1, int(max_open_sessions))
@@ -121,7 +118,9 @@ class AmphionLiveThinkerEngineBuilder(
         self, *, dtype: str
     ) -> dict[str, str | int | float | bool | list[int]]:
         # note (yutong): Colocated Perception and Talker stages share the GPU memory budget.
-        kv_token_budget = max(self.context_length, self.max_open_sessions * 4096)
+        kv_token_budget = max(
+            self.context_length, self.max_open_sessions * KV_TOKENS_PER_SESSION
+        )
         use_prefill_graph = (
             self.enable_prefill_cuda_graph and not self.spec.is_hybrid_backbone
         )
@@ -305,14 +304,14 @@ class AmphionLiveThinkerEngineBuilder(
 def create_thinker_scheduler(
     model_path: str,
     *,
-    dtype: str = "bfloat16",
+    dtype: str,
     device: str | None = None,
     gpu_id: int | None = None,
-    max_open_sessions: int = DEFAULT_MAX_SESSIONS,
-    idle_pause: bool = DEFAULT_IDLE_PAUSE,
-    quantization: QuantizationKind | None = None,
-    enable_prefill_cuda_graph: bool = DEFAULT_ENABLE_CUDA_GRAPH,
-    prefill_coalesce_wait_ms: float = DEFAULT_COALESCE_MS,
+    max_open_sessions: int,
+    idle_pause: bool,
+    quantization: QuantizationKind | None,
+    enable_prefill_cuda_graph: bool,
+    prefill_coalesce_wait_ms: float,
     server_args_overrides: dict[str, EngineOverrideValue] | None = None,
     total_gpu_memory_fraction: float | None = None,
 ) -> OmniScheduler[AmphionLiveUnitRequestData]:
