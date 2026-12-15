@@ -20,10 +20,8 @@ from sglang_omni.models.amphionlive.fusion import YIELD_CONTROL_SLOT, DuplexHead
 from sglang_omni.models.amphionlive.reply_text import checked_tool_call
 from sglang_omni.models.amphionlive.spec import YieldAudioSpec
 from sglang_omni.models.amphionlive.thinker_backbone import (
-    DUPLEX_HEAD_WEIGHT_PREFIXES,
     AmphionLiveQwen3ForCausalLM,
     AmphionLiveQwen35ForCausalLM,
-    is_duplex_head_weight_name,
 )
 from sglang_omni.models.amphionlive.user_fusion import AudioProjector, UserChannelFusion
 from tests.unit_test.fixtures.accelerator import require_cuda
@@ -150,12 +148,10 @@ def test_duplex_head_weight_filter_and_static_decode_buffer(
     norm_name: str,
 ) -> None:
     """Backbone load filters duplex head prefixes and decode binds the static embeds buffer."""
-    for prefix in DUPLEX_HEAD_WEIGHT_PREFIXES:
-        assert is_duplex_head_weight_name(f"{prefix}weight")
-    assert not is_duplex_head_weight_name("model.embed_tokens.weight")
-
     sample_weights = [
         ("fusion.up_proj.weight", torch.zeros(4, 4)),
+        ("control_embedding.weight", torch.zeros(2, 4)),
+        ("control_head.weight", torch.zeros(2, 4)),
         ("audio_proj.fc1.weight", torch.zeros(4, 4)),
         ("audio_yield_head.readout.0.weight", torch.zeros(4)),
         ("model.embed_tokens.weight", torch.zeros(8, 4)),

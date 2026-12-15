@@ -153,12 +153,9 @@ def test_export_hf_bundle_roundtrip_and_loading(tmp_path: Path) -> None:
     spec = AmphionLiveSpec.from_model_dir(output_dir)
     assert spec.model_type == "qwen3_5_text" and spec.is_hybrid_backbone is True
     assert spec.decode_preset.yield_threshold == 0.03
-    assert (
-        DuplexHeads.from_spec(
-            spec, device=torch.device("cpu")
-        ).audio_proj.fc2.out_features
-        == 32
-    )
+    heads = DuplexHeads.from_spec(spec, device=torch.device("cpu"))
+    projected = heads.project_user(torch.zeros(1, 1, spec.encoder_dim))
+    assert projected.shape[-1] == spec.hidden_size == 32
     resolved_talker_dir, voices_dir, manifest_path = resolve_amphionlive_talker_assets(
         output_dir
     )

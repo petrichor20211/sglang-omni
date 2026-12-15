@@ -58,7 +58,8 @@ def test_lead_silence_trimmer_budget_and_preroll() -> None:
     )
     silent_patch = torch.zeros(int(DOTS_SAMPLE_RATE_HZ * 0.16), dtype=torch.float32)
     assert trimmer.trim(silent_patch) is None
-    assert trimmer.trimmed_samples == silent_patch.numel()
+    untrimmed = trimmer.trim(silent_patch)
+    assert untrimmed is not None and torch.equal(untrimmed, silent_patch)
 
     trimmer_partial = LeadSilenceTrimmer(
         budget_samples=budget_samples, sample_rate_hz=DOTS_SAMPLE_RATE_HZ
@@ -67,7 +68,8 @@ def test_lead_silence_trimmer_budget_and_preroll() -> None:
     onset_patch[3000:] = 0.2
     trimmed = trimmer_partial.trim(onset_patch)
     assert trimmed is not None
-    assert trimmed.numel() == onset_patch.numel() - (3000 - DOTS_SAMPLE_RATE_HZ // 50)
+    assert torch.equal(trimmed[:960], torch.zeros(960))
+    assert torch.equal(trimmed[960:], onset_patch[3000:])
 
 
 @pytest.mark.parametrize(

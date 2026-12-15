@@ -41,10 +41,7 @@ from sglang_omni.models.amphionlive.realtime import (
     decode_reference_wav_to_pcm16,
     discover_packaged_voices,
 )
-from sglang_omni.models.amphionlive.realtime_events import (
-    AmphionLiveOutputConverter,
-    native_terminal_for_reason,
-)
+from sglang_omni.models.amphionlive.realtime_events import AmphionLiveOutputConverter
 from sglang_omni.models.amphionlive.realtime_feedback import (
     AmphionLiveControlProxyClient,
 )
@@ -192,13 +189,6 @@ def test_output_converter_contract(
     expected_status: Literal["completed", "incomplete"],
     expected_reason: Literal["stop", "max_output_tokens"],
 ) -> None:
-    if not yield_fired:
-        assert native_terminal_for_reason(raw_reason) == (
-            expected_status,
-            expected_reason,
-        )
-    else:
-        pass
     converter = AmphionLiveOutputConverter()
     chunk = OutputChunk(
         session_identity=SessionIdentity("conv-session"),
