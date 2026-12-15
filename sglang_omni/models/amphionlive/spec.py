@@ -1031,11 +1031,10 @@ class SessionPromptLayout:
         without_delegate: bool = False,
     ) -> str:
         """Render the system prompt for a session mode, language, and operator instructions."""
-        if instructions:
-            if base_prompt:
-                return f"{self.contract.system_prompt}\n\n{instructions}"
-            else:
-                return instructions
+        if instructions and not base_prompt:
+            return instructions
+        elif instructions and mode == "delegation" and not without_delegate:
+            return f"{self.contract.system_prompt}\n\n{instructions}"
         else:
             pass
 
@@ -1046,7 +1045,9 @@ class SessionPromptLayout:
         else:
             pass
 
-        use_qa_prompt = mode == "qa" and not self.qa_assistant_prompt
+        use_qa_prompt = mode == "qa" and (
+            bool(instructions) or not self.qa_assistant_prompt
+        )
         if use_qa_prompt:
             base_text = self.contract.qa_system_prompt
         elif mode == "delegation" and without_delegate:
@@ -1066,7 +1067,9 @@ class SessionPromptLayout:
             base_text = self.chinese_system_prompts.get(base_text, base_text)
         else:
             pass
-        if not use_qa_prompt and not self.suppress_memory_calls:
+        if instructions:
+            return f"{base_text}\n\n{instructions}" if base_text else instructions
+        elif not use_qa_prompt and not self.suppress_memory_calls:
             base_text = format_frontend_system_text(base_text, memories)
         else:
             pass
