@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Session state, unit requests and their retained fusion rows."""
+"""Thinker session state and retained frame history."""
 
 from __future__ import annotations
 
+import math
 from collections import deque
 from dataclasses import dataclass, field
 
@@ -311,9 +312,9 @@ class AmphionLiveSessionState:
             )[-window_size:]
         else:
             self.recent_yield_probabilities = []
-        keep_probability = 1.0
-        for probability in self.recent_yield_probabilities:
-            keep_probability *= 1.0 - probability
+        keep_probability = math.prod(
+            1.0 - probability for probability in self.recent_yield_probabilities
+        )
         window_score = 1.0 - keep_probability
         fires = (
             bool(self.recent_yield_probabilities)

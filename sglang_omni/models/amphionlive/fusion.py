@@ -128,10 +128,6 @@ class DuplexHeads(nn.Module):
         )
         return self.audio_proj(aligned_frames)
 
-    def yield_control_embedding(self, dtype: torch.dtype) -> torch.Tensor:
-        """Return the learned control embedding fed on the slot after a yield."""
-        return self.control_embedding.weight[YIELD_CONTROL_SLOT].to(dtype=dtype)
-
     def apply_null_hidden(
         self,
         hidden_states: torch.Tensor,

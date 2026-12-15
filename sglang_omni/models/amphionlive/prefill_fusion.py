@@ -10,7 +10,7 @@ from typing import Literal
 import torch
 
 from sglang_omni.models.amphionlive.frame_payloads import ReplyDoneReason
-from sglang_omni.models.amphionlive.fusion import DuplexHeads
+from sglang_omni.models.amphionlive.fusion import YIELD_CONTROL_SLOT, DuplexHeads
 from sglang_omni.models.amphionlive.reply_text import ParsedToolCall
 from sglang_omni.models.amphionlive.thinker_state import AmphionLiveSessionState
 from sglang_omni.scheduling.sglang_backend.request_data import SGLangARRequestData
@@ -278,8 +278,10 @@ def materialize_prefill_fusion_batch(
             consumed_mask = torch.tensor(
                 consumed_flags, dtype=torch.bool, device=device
             )[:, None, None]
-            yield_control = heads.yield_control_embedding(embedding_dtype).view(
-                1, 1, -1
+            yield_control = (
+                heads.control_embedding.weight[YIELD_CONTROL_SLOT]
+                .to(dtype=embedding_dtype)
+                .view(1, 1, -1)
             )
             slot_text_embeddings = torch.where(
                 consumed_mask, yield_control, slot_text_embeddings

@@ -12,6 +12,7 @@ from sglang.srt.hf_transformers import get_tokenizer
 from sglang.srt.mem_cache.allocator import BaseTokenToKVPoolAllocator
 from sglang.srt.mem_cache.base_prefix_cache import BasePrefixCache
 from sglang.srt.mem_cache.memory_pool import ReqToTokenPool
+from sglang.srt.model_executor.cuda_graph_config import Backend as CudaGraphBackend
 from sglang.srt.server_args import ServerArgs
 from transformers import PreTrainedTokenizerBase
 
@@ -42,7 +43,6 @@ from sglang_omni.models.amphionlive.thinker_warmup import (
 )
 from sglang_omni.scheduling.engine_factory import SGLangGenerationEngineBuilder
 from sglang_omni.scheduling.generation_batch_policy import (
-    CudaGraphBackend,
     get_decode_cuda_graph_max_bs,
     validate_generation_batch_policy,
 )
