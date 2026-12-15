@@ -22,7 +22,7 @@ from sglang_omni.models.amphionlive.config import (
     AmphionLive17BPipelineConfig,
     AmphionLivePipelineConfig,
 )
-from sglang_omni.models.amphionlive.perception import (
+from sglang_omni.models.amphionlive.perception_audio import (
     LISTENING_RMS_THRESHOLD,
     TALKING_OVER_RMS_THRESHOLD,
     SpeechActivityDetector,
