@@ -13,6 +13,7 @@ from sglang_omni.models.amphionlive.config import (
     DEFAULT_ENABLE_CUDA_GRAPH,
     DEFAULT_MAX_SESSIONS,
 )
+from sglang_omni.models.amphionlive.frame_payloads import FRAME_SAMPLES
 from sglang_omni.models.amphionlive.perception_audio import (
     PerceptionSessionState,
     SpeechActivityDetector,
@@ -26,7 +27,7 @@ from sglang_omni.models.amphionlive.perception_encoder import (
     build_silence_prime_snapshot,
     load_nemotron_encoder,
 )
-from sglang_omni.models.amphionlive.spec import FRAME_SAMPLES, AmphionLiveSpec
+from sglang_omni.models.amphionlive.spec import AmphionLiveSpec
 from sglang_omni.models.weight_loader import resolve_dtype
 from sglang_omni.proto.request import OmniRequest, StagePayload
 from sglang_omni.proto.session import ResourceUsage, SessionIdentity, TimedChunk

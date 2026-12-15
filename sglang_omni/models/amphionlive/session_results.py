@@ -9,16 +9,15 @@ import time
 import torch
 from transformers import PreTrainedTokenizerBase
 
+from sglang_omni.models.amphionlive.frame_payloads import (
+    ReplyDoneReason,
+    ThinkerFramePayload,
+)
+from sglang_omni.models.amphionlive.json_fields import optional_bool, optional_int
 from sglang_omni.models.amphionlive.prefill_fusion import AmphionLiveUnitRequestData
 from sglang_omni.models.amphionlive.reply_text import decode_tokens_text
 from sglang_omni.models.amphionlive.session_requests import FrameCheckpoint
-from sglang_omni.models.amphionlive.spec import (
-    AmphionLiveSpec,
-    ReplyDoneReason,
-    ThinkerFramePayload,
-    optional_bool,
-    optional_int,
-)
+from sglang_omni.models.amphionlive.spec import AmphionLiveSpec
 from sglang_omni.models.amphionlive.thinker_state import (
     AmphionLiveSessionState,
     DeferredOpening,

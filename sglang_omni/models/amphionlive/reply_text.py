@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 
 from transformers import PreTrainedTokenizerBase
 
-from sglang_omni.models.amphionlive.spec import ToolCallPayload
+from sglang_omni.models.amphionlive.frame_payloads import ToolCallPayload
 
 FUNCTION_ENVELOPE_PATTERN = re.compile(r"<function=([^>]+)>(.*?)</function>", re.S)
 PARAMETER_PATTERN = re.compile(r"<parameter=([^>]+)>(.*?)</parameter>", re.S)

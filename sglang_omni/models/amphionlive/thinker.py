@@ -17,11 +17,8 @@ from sglang_omni.model_runner.base import ModelRunner
 from sglang_omni.model_runner.model_worker import ModelWorker
 from sglang_omni.models.amphionlive.fusion import DuplexHeads
 from sglang_omni.models.amphionlive.prefill_fusion import extract_unit_request_data
-from sglang_omni.models.amphionlive.spec import (
-    AmphionLiveSpec,
-    SessionPromptLayout,
-    YieldReadoutMode,
-)
+from sglang_omni.models.amphionlive.prompt_layout import SessionPromptLayout
+from sglang_omni.models.amphionlive.spec import AmphionLiveSpec, YieldReadoutMode
 from sglang_omni.models.amphionlive.thinker_backbone import (
     AmphionLiveBackboneModel,
     AmphionLiveQwen3ForCausalLM,

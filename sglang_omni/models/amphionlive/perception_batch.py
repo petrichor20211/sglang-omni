@@ -10,6 +10,12 @@ import numpy as np
 import torch
 
 from sglang_omni.audio.encoder_state_pool import encode_pooled_encoder_windows
+from sglang_omni.models.amphionlive.frame_payloads import (
+    AMPHIONLIVE_INSERT_FORMAT,
+    FRAME_SAMPLES,
+    PCM16_AMPLITUDE_SCALE,
+    PCM16_BYTES_PER_SAMPLE,
+)
 from sglang_omni.models.amphionlive.perception_audio import (
     MEL_OVERLAP_FRAMES,
     BlockSpeechActivity,
@@ -19,12 +25,6 @@ from sglang_omni.models.amphionlive.perception_audio import (
 from sglang_omni.models.amphionlive.perception_encoder import (
     AmphionLiveEncoderStatePool,
     EncoderGraphRunner,
-)
-from sglang_omni.models.amphionlive.spec import (
-    AMPHIONLIVE_INSERT_FORMAT,
-    FRAME_SAMPLES,
-    PCM16_AMPLITUDE_SCALE,
-    PCM16_BYTES_PER_SAMPLE,
 )
 from sglang_omni.proto.request import StagePayload
 from sglang_omni.proto.session import SessionIdentity

@@ -6,9 +6,10 @@ from __future__ import annotations
 import torch
 from sglang.srt.managers.scheduler import GenerationBatchResult
 
+from sglang_omni.models.amphionlive.frame_payloads import FRAME_DURATION_MS
 from sglang_omni.models.amphionlive.prefill_fusion import AmphionLiveUnitRequestData
 from sglang_omni.models.amphionlive.session_adapters import AmphionLiveThinkerAdapter
-from sglang_omni.models.amphionlive.spec import FRAME_DURATION_MS, AmphionLiveSpec
+from sglang_omni.models.amphionlive.spec import AmphionLiveSpec
 from sglang_omni.models.amphionlive.thinker_state import (
     RECENT_USER_HISTORY_FRAMES,
     AmphionLiveSessionState,

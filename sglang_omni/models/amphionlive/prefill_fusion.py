@@ -9,9 +9,9 @@ from typing import Literal
 
 import torch
 
+from sglang_omni.models.amphionlive.frame_payloads import ReplyDoneReason
 from sglang_omni.models.amphionlive.fusion import DuplexHeads
 from sglang_omni.models.amphionlive.reply_text import ParsedToolCall
-from sglang_omni.models.amphionlive.spec import ReplyDoneReason
 from sglang_omni.models.amphionlive.thinker_state import AmphionLiveSessionState
 from sglang_omni.scheduling.sglang_backend.request_data import SGLangARRequestData
 from sglang_omni.scheduling.types import SchedulerRequest

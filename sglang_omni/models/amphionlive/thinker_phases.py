@@ -6,13 +6,14 @@ from __future__ import annotations
 from transformers import PreTrainedTokenizerBase
 
 from sglang_omni.models.amphionlive.prefill_fusion import AmphionLiveUnitRequestData
+from sglang_omni.models.amphionlive.prompt_layout import SessionPromptLayout
 from sglang_omni.models.amphionlive.reply_text import (
     ActiveReplyState,
     advance_reply_text,
     checked_tool_call,
     decode_tokens_text,
 )
-from sglang_omni.models.amphionlive.spec import AmphionLiveSpec, SessionPromptLayout
+from sglang_omni.models.amphionlive.spec import AmphionLiveSpec
 from sglang_omni.models.amphionlive.thinker_state import AmphionLiveSessionState
 
 

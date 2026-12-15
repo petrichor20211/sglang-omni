@@ -28,8 +28,9 @@ from sglang_omni.models.amphionlive.config import (
 )
 from sglang_omni.models.amphionlive.fusion import DuplexHeads
 from sglang_omni.models.amphionlive.prefill_fusion import AmphionLiveUnitRequestData
+from sglang_omni.models.amphionlive.prompt_layout import SessionPromptLayout
 from sglang_omni.models.amphionlive.session_adapters import AmphionLiveThinkerAdapter
-from sglang_omni.models.amphionlive.spec import AmphionLiveSpec, SessionPromptLayout
+from sglang_omni.models.amphionlive.spec import AmphionLiveSpec
 from sglang_omni.models.amphionlive.thinker import AmphionLiveThinkerRunner
 from sglang_omni.models.amphionlive.thinker_backbone import (
     AMPHIONLIVE_QWEN3_ARCH,

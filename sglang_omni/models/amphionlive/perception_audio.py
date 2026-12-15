@@ -13,7 +13,7 @@ from numpy.typing import NDArray
 
 from sglang_omni.audio.encoder_state_pool import EncoderStateSlot
 from sglang_omni.audio.vad import VAD_FRAME_SAMPLES, SileroSpeechModel
-from sglang_omni.models.amphionlive.spec import INPUT_SAMPLE_RATE_HZ
+from sglang_omni.models.amphionlive.frame_payloads import INPUT_SAMPLE_RATE_HZ
 from sglang_omni.vendor.nemotron3_5_asr.feature_extraction_nemotron_asr_streaming import (
     NemotronAsrStreamingFeatureExtractor,
 )

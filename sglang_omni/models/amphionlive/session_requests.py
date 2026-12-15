@@ -15,16 +15,14 @@ from transformers import PreTrainedTokenizerBase
 
 from sglang_omni.admission import ContextExhaustedError
 from sglang_omni.models.amphionlive.fusion import DuplexHeads
+from sglang_omni.models.amphionlive.json_fields import optional_bool
 from sglang_omni.models.amphionlive.prefill_fusion import (
     AmphionLiveUnitRequestData,
     PendingPrefillFusionPlan,
     fuse_system_prefix,
 )
-from sglang_omni.models.amphionlive.spec import (
-    AmphionLiveSpec,
-    SessionPromptLayout,
-    optional_bool,
-)
+from sglang_omni.models.amphionlive.prompt_layout import SessionPromptLayout
+from sglang_omni.models.amphionlive.spec import AmphionLiveSpec
 from sglang_omni.models.amphionlive.thinker_backbone import AmphionLiveBackboneModel
 from sglang_omni.models.amphionlive.thinker_state import AmphionLiveSessionState
 from sglang_omni.proto.request import StagePayload

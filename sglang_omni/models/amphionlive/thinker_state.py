@@ -8,8 +8,9 @@ from dataclasses import dataclass, field
 
 import torch
 
+from sglang_omni.models.amphionlive.prompt_layout import SessionMode
 from sglang_omni.models.amphionlive.reply_text import ActiveReplyState, ParsedToolCall
-from sglang_omni.models.amphionlive.spec import DecodePresetSpec, SessionMode
+from sglang_omni.models.amphionlive.spec import DecodePresetSpec
 from sglang_omni.proto.session import TimedChunk
 
 DEFAULT_MAX_TOOL_TOKENS = 512

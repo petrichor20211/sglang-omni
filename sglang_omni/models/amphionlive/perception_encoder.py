@@ -17,11 +17,11 @@ from sglang_omni.audio.encoder_state_pool import (
     EncoderStateSlot,
     encode_pooled_encoder_windows,
 )
+from sglang_omni.models.amphionlive.frame_payloads import FRAME_SAMPLES
 from sglang_omni.models.amphionlive.perception_audio import (
     MEL_OVERLAP_FRAMES,
     StreamingMelExtractor,
 )
-from sglang_omni.models.amphionlive.spec import FRAME_SAMPLES
 from sglang_omni.platforms.device_graph import CudaDeviceGraphBackend, ReplayableGraph
 from sglang_omni.vendor.nemotron3_5_asr.configuration_nemotron3_5_asr import (
     Nemotron3_5AsrConfig,

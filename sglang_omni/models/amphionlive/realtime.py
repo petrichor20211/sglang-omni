@@ -23,7 +23,7 @@ from sglang_omni.models.amphionlive.config import (
     THINKER_STAGE,
     AmphionLivePipelineConfig,
 )
-from sglang_omni.models.amphionlive.spec import (
+from sglang_omni.models.amphionlive.frame_payloads import (
     AMPHIONLIVE_INSERT_FORMAT,
     FRAME_DURATION_MS,
     INPUT_SAMPLE_RATE_HZ,
@@ -31,8 +31,8 @@ from sglang_omni.models.amphionlive.spec import (
     TALKER_SPEAKING_CONTROL_TYPE,
     ReplyDoneReason,
     TalkerStepPayload,
-    require_int,
 )
+from sglang_omni.models.amphionlive.json_fields import require_int
 from sglang_omni.models.amphionlive.talker_utils import (
     VOICE_FILENAME_SUFFIXES,
     decode_voice_clone_pcm16,
