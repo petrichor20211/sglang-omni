@@ -45,8 +45,6 @@ class ChatTemplateTokenizer(Protocol):
         self, text: str, *, add_special_tokens: bool = False
     ) -> TokenEncoding: ...
 
-    def convert_tokens_to_ids(self, token: str) -> int: ...
-
 
 class SessionPromptLayout:
     """Chat-template prompt builder shared across Qwen3.5 9B and Qwen3 4B/1.7B."""
@@ -105,7 +103,6 @@ class SessionPromptLayout:
         else:
             pass
         self.header_ids: list[int] = self.encode_text(reply_header)
-        self.im_end_token_id: int = int(tokenizer.convert_tokens_to_ids("<|im_end|>"))
 
     @classmethod
     def from_spec(

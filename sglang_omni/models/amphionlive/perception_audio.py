@@ -115,13 +115,6 @@ class SpeechActivityDetector:
         )
         self.window_buffer: NDArray[np.float32] = np.zeros(0, dtype=np.float32)
 
-    def reset(self) -> None:
-        if self.silero_model is not None:
-            self.silero_model.reset()
-        else:
-            pass
-        self.window_buffer = np.zeros(0, dtype=np.float32)
-
     @torch.inference_mode()
     def evaluate_block(self, block_samples: NDArray[np.float32]) -> BlockSpeechActivity:
         block_rms = float(np.sqrt(np.mean(block_samples * block_samples)))

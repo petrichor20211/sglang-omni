@@ -61,12 +61,11 @@ AMPHIONLIVE_MAX_OUTPUT_BYTES = 32 * 1024 * 1024
 
 
 def strip_voice_suffix(stem: str) -> str:
-    for suffix in VOICE_FILENAME_SUFFIXES:
-        if stem.endswith(suffix):
-            return stem.removesuffix(suffix)
-        else:
-            pass
-    return stem
+    return next(
+        stem.removesuffix(suffix)
+        for suffix in VOICE_FILENAME_SUFFIXES
+        if stem.endswith(suffix)
+    )
 
 
 def discover_packaged_voices(model_path: str) -> tuple[str, ...]:

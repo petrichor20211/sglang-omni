@@ -114,7 +114,7 @@ class CapturedEncoderBatch:
 def graph_buckets_for_capacity(max_sessions: int) -> tuple[int, ...]:
     buckets = [bucket for bucket in GRAPH_BATCH_BUCKETS if bucket < max_sessions]
     buckets.append(max_sessions)
-    return tuple(sorted(set(buckets)))
+    return tuple(buckets)
 
 
 class EncoderGraphRunner:
@@ -174,14 +174,6 @@ class EncoderGraphRunner:
                     f"Captured AmphionLive perception encoder graph batch_size={batch_size}"
                 )
 
-    def bucket_for(self, batch_size: int) -> int | None:
-        for bucket in self.batch_buckets:
-            if bucket >= batch_size:
-                return bucket
-            else:
-                pass
-        return None
-
     @torch.inference_mode()
     def replay(
         self,
@@ -191,7 +183,9 @@ class EncoderGraphRunner:
     ) -> torch.Tensor | None:
         """Copy the graph output to host before the next replay overwrites it."""
         actual_batch_size = input_features.shape[0]
-        bucket_size = self.bucket_for(actual_batch_size)
+        bucket_size = next(
+            (size for size in self.batch_buckets if size >= actual_batch_size), None
+        )
         if bucket_size is None:
             return None
         else:

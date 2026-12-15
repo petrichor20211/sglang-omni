@@ -71,10 +71,6 @@ class TalkerSpeakingFeedbackState:
         self.control_sequence += 1
         return chunk, self.observed_speaking, self.observed_reply_id
 
-    def mark_synced(self, speaking: bool, reply_id: int | None) -> None:
-        self.synced_speaking = speaking
-        self.synced_reply_id = reply_id
-
 
 async def sync_talker_speaking_to_thinker(
     client: Client,
@@ -93,7 +89,8 @@ async def sync_talker_speaking_to_thinker(
         control_chunk,
         should_preempt=False,
     )
-    feedback_state.mark_synced(speaking, reply_id)
+    feedback_state.synced_speaking = speaking
+    feedback_state.synced_reply_id = reply_id
 
 
 class AmphionLiveControlProxyClient:
