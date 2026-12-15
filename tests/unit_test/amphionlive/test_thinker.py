@@ -197,7 +197,7 @@ def test_duplex_head_weight_filter_and_static_decode_buffer(
 def test_dense_static_decode_embeds_buffer_cuda_graph_replay_matches_eager(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Synthetic-weights CUDA graph test: replay preserves in-place fusion residuals."""
+    """CUDA graph replay reads updated decode embeddings."""
     require_cuda()
     device = torch.device("cuda")
 
