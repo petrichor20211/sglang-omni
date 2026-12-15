@@ -39,7 +39,6 @@ from sglang_omni.models.weight_loader import resolve_dtype
 from sglang_omni.platforms.device_graph import CudaDeviceGraphBackend, ReplayableGraph
 from sglang_omni.proto.request import OmniRequest, StagePayload
 from sglang_omni.proto.session import ResourceUsage, SessionIdentity, TimedChunk
-from sglang_omni.proto.streams import control_type
 from sglang_omni.scheduling.session import (
     BatchedSessionHooks,
     SessionAppend,
@@ -68,7 +67,6 @@ SPEECH_PROBABILITY_THRESHOLD = 0.5
 LISTENING_RMS_THRESHOLD = 0.01
 TALKING_OVER_RMS_THRESHOLD = 0.02
 GRAPH_BATCH_BUCKETS: tuple[int, ...] = (1, 2, 3, 4, 5, 6, 7, 8, 12, 16, 24, 32, 48, 64)
-ACOUSTIC_CACHE_RESET_CONTROL = "reset_acoustic_cache"
 
 
 class StreamingMelExtractor:
@@ -633,23 +631,6 @@ class PerceptionHooks(BatchedSessionHooks):
             audio_base_samples=audio_base_samples,
             mel_used_frames=mel_used_frames,
         )
-
-    def reset_acoustic_cache(self, session_identity: SessionIdentity) -> None:
-        """Reset streaming attention and conv caches after an idle pause without moving the frame clock."""
-        state = self.states[session_identity]
-        self.state_pool.restore_snapshot(state.encoder_slot, self.silence_prime)
-        state.speech_detector.reset()
-
-    def control(self, session_identity: SessionIdentity, event: TimedChunk) -> None:
-        if session_identity not in self.states:
-            return
-        elif (
-            event.format == ACOUSTIC_CACHE_RESET_CONTROL
-            or control_type(event) == ACOUSTIC_CACHE_RESET_CONTROL
-        ):
-            self.reset_acoustic_cache(session_identity)
-        else:
-            pass
 
     def close(self, session_identity: SessionIdentity) -> None:
         state = self.states.pop(session_identity, None)
