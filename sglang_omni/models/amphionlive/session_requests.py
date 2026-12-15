@@ -212,7 +212,7 @@ class SessionRequestsMixin:
         chunk: TimedChunk,
         payload: StagePayload,
     ) -> AmphionLiveUnitRequestData:
-        unit_start_time = time.perf_counter()
+        unit_start_seconds = time.perf_counter()
         state = self.states[session_identity]
         if chunk is state.opening_chunk:
             self.checkpoints[session_identity].begin(state, chunk)
@@ -284,16 +284,16 @@ class SessionRequestsMixin:
 
         state.pending_replay_users = None
 
-        token_in = state.previous_token_id
+        input_token_id = state.previous_token_id
         consumed = state.yield_consumed
-        if token_in == spec.im_start_token_id:
+        if input_token_id == spec.im_start_token_id:
             state.is_open = True
         else:
             pass
         is_closed_slot = (not (state.is_open or consumed)) or (
-            token_in == spec.pad_token_id and not consumed
+            input_token_id == spec.pad_token_id and not consumed
         )
-        if token_in == spec.im_end_token_id or consumed:
+        if input_token_id == spec.im_end_token_id or consumed:
             state.is_open = False
         else:
             pass
@@ -310,7 +310,7 @@ class SessionRequestsMixin:
             system_ids=system_ids,
             replay_users=replay_users,
             insert_ids=insert_ids,
-            input_token_id=token_in,
+            input_token_id=input_token_id,
             yield_consumed=consumed,
             is_closed_slot=is_closed_slot,
             pending_barge_frames=pending_barge_frames,
@@ -333,7 +333,7 @@ class SessionRequestsMixin:
             yield_consumed=consumed,
             unit_eos=unit_eos,
             upstream_micro_timings=self.extract_micro_timings(payload_mapping),
-            unit_start_seconds=unit_start_time,
+            unit_start_seconds=unit_start_seconds,
         )
 
     def on_abort(self, session_identity: SessionIdentity, unit: SessionUnit) -> None:

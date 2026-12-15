@@ -30,11 +30,6 @@ SUPPORTED_BACKBONE_MODEL_TYPES: tuple[ModelArchitectureType, ...] = (
     "qwen3_5_text",
     "qwen3",
 )
-SUPPORTED_YIELD_READOUT_MODES: tuple[YieldReadoutMode, ...] = (
-    "real",
-    "null",
-    "either",
-)
 
 
 @dataclass(frozen=True, kw_only=True)
