@@ -13,6 +13,7 @@ from sglang.srt.managers.schedule_batch import Req
 from sglang.srt.sampling.sampling_params import SamplingParams
 from transformers import PreTrainedTokenizerBase
 
+from sglang_omni.admission import ContextExhaustedError
 from sglang_omni.models.amphionlive.config import DEFAULT_COALESCE_MS
 from sglang_omni.models.amphionlive.fusion import (
     DuplexHeads,
@@ -711,8 +712,8 @@ class AmphionLiveThinkerAdapter(ARSessionAdapter):
             state.position_count + new_position_count + max_burst_tokens
             > self.context_length
         ):
-            raise ValueError(
-                "AmphionLive Thinker session reached context limit "
+            raise ContextExhaustedError(
+                f"{ContextExhaustedError.CODE}: AmphionLive Thinker session reached context limit "
                 f"{self.context_length}"
             )
         else:
