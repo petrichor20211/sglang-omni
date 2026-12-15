@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import logging
 import math
 import time
 from array import array
@@ -54,6 +55,8 @@ from sglang_omni.scheduling.sglang_backend.ar_session import (
 )
 from sglang_omni.scheduling.sglang_backend.request_data import SGLangARRequestData
 from sglang_omni.utils.json import JsonValue
+
+logger = logging.getLogger(__name__)
 
 IDLE_PAUSE_QUIET_FRAMES = 37
 FRAME_DURATION_SECONDS = FRAME_DURATION_MS / 1000.0
@@ -496,7 +499,7 @@ class AmphionLiveThinkerAdapter(ARSessionAdapter):
         else:
             state.deferred_opening = None
         if opening.tool_call_error is not None:
-            raise ValueError(opening.tool_call_error)
+            logger.warning(f"Dropping tool call: {opening.tool_call_error}")
         else:
             pass
         if opening.reply_id is not None:
@@ -796,7 +799,7 @@ class AmphionLiveThinkerAdapter(ARSessionAdapter):
     ) -> StagePayload:
         assert isinstance(request_data, AmphionLiveUnitRequestData)
         if request_data.tool_call_error is not None:
-            raise ValueError(request_data.tool_call_error)
+            logger.warning(f"Dropping tool call: {request_data.tool_call_error}")
         else:
             pass
         state = request_data.session_state
