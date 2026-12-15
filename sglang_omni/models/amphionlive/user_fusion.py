@@ -176,9 +176,9 @@ class UserChannelFusion(nn.Module):
         open_user_norm: bool = AmphionLiveSpec.open_user_norm,
     ) -> None:
         super().__init__()
-        self.hidden_size: int = int(hidden_size)
-        self.fusion_hidden_size: int = int(fusion_hidden_size)
-        self.window_frames: int = int(window_frames)
+        self.hidden_size: int = hidden_size
+        self.fusion_hidden_size: int = fusion_hidden_size
+        self.window_frames: int = window_frames
         self.carrier_proj: nn.Linear = nn.Linear(
             self.hidden_size, self.fusion_hidden_size, bias=False
         )
@@ -208,7 +208,7 @@ class UserChannelFusion(nn.Module):
         )
         self.residual_scale: nn.Parameter = nn.Parameter(torch.zeros(()))
         self.open_user_scale: nn.Parameter = nn.Parameter(torch.zeros(()))
-        self.open_user_norm: bool = bool(open_user_norm)
+        self.open_user_norm: bool = open_user_norm
         if self.open_user_norm:
             self.register_buffer("text_rms", torch.zeros(()))
         else:
@@ -321,12 +321,9 @@ class UserChannelFusion(nn.Module):
     ) -> tuple[torch.Tensor, torch.Tensor]:
         """Run causal fusion for a batch of sessions with independent history lengths."""
         batch_size = int(text_embeddings.shape[0])
-        if len(histories) != batch_size:
-            raise ValueError(
-                f"fusion histories count {len(histories)} does not match batch_size {batch_size}"
-            )
-        else:
-            pass
+        assert (
+            len(histories) == batch_size
+        ), f"fusion histories count {len(histories)} does not match batch_size {batch_size}"
         max_lookback = self.window_frames - 1
         if max_lookback == 0 or all(history is None for history in histories):
             return self.forward(

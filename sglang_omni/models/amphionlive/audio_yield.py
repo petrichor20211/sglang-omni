@@ -58,7 +58,7 @@ class CausalAudioYieldHead(nn.Module):
 
         self.window_frames: int = window_frames
         self.attention_head_count: int = attention_head_count
-        self.banded: bool = bool(banded)
+        self.banded: bool = banded
         self.null_hidden: nn.Parameter | None
         if null_hidden:
             self.null_hidden = nn.Parameter(torch.zeros(hidden_size))
@@ -170,26 +170,21 @@ class CausalAudioYieldHead(nn.Module):
         audio_history: torch.Tensor | None = None,
     ) -> tuple[torch.Tensor, torch.Tensor]:
         """Run the causal audio window over physical encoder frames."""
-        if encoder_frames.ndim != 3 or encoder_frames.shape[1] == 0:
-            raise ValueError(
-                "yield head expects non-empty encoder frames with shape [B, T, D]"
-            )
-        else:
-            pass
+        assert (
+            encoder_frames.ndim == 3 and encoder_frames.shape[1] != 0
+        ), "yield head expects non-empty encoder frames with shape [B, T, D]"
         projected_audio = self.audio_proj(
             encoder_frames.to(self.audio_proj[1].weight.dtype)
         )
         if audio_history is not None:
-            if (
-                audio_history.ndim != 3
-                or audio_history.shape[0] != projected_audio.shape[0]
-                or audio_history.shape[2] != projected_audio.shape[2]
-            ):
-                raise ValueError("invalid yield audio history shape")
-            else:
-                projected_sequence = torch.cat(
-                    [audio_history.to(projected_audio), projected_audio], dim=1
-                )
+            assert (
+                audio_history.ndim == 3
+                and audio_history.shape[0] == projected_audio.shape[0]
+                and audio_history.shape[2] == projected_audio.shape[2]
+            ), "invalid yield audio history shape"
+            projected_sequence = torch.cat(
+                [audio_history.to(projected_audio), projected_audio], dim=1
+            )
         else:
             projected_sequence = projected_audio
 
@@ -210,19 +205,13 @@ class CausalAudioYieldHead(nn.Module):
         audio_histories: list[torch.Tensor | None],
     ) -> tuple[torch.Tensor, list[torch.Tensor]]:
         """Run the causal audio window for a batch of sessions with independent history lengths."""
-        if encoder_frames.ndim != 3 or encoder_frames.shape[1] == 0:
-            raise ValueError(
-                "yield head expects non-empty encoder frames with shape [B, T, D]"
-            )
-        else:
-            pass
+        assert (
+            encoder_frames.ndim == 3 and encoder_frames.shape[1] != 0
+        ), "yield head expects non-empty encoder frames with shape [B, T, D]"
         batch_size = int(encoder_frames.shape[0])
-        if len(audio_histories) != batch_size:
-            raise ValueError(
-                f"yield audio_histories count {len(audio_histories)} does not match batch_size {batch_size}"
-            )
-        else:
-            pass
+        assert (
+            len(audio_histories) == batch_size
+        ), f"yield audio_histories count {len(audio_histories)} does not match batch_size {batch_size}"
         projected_audio = self.audio_proj(
             encoder_frames.to(self.audio_proj[1].weight.dtype)
         )
@@ -308,16 +297,11 @@ class CausalAudioYieldHead(nn.Module):
         encoder_frames: torch.Tensor,
         audio_history: torch.Tensor | None = None,
     ) -> tuple[torch.Tensor, torch.Tensor]:
-        if (
-            hidden_states.ndim != 3
-            or encoder_frames.ndim != 3
-            or hidden_states.shape[:2] != encoder_frames.shape[:2]
-        ):
-            raise ValueError(
-                "yield head expects aligned hidden and audio tensors [B, T, D]"
-            )
-        else:
-            pass
+        assert (
+            hidden_states.ndim == 3
+            and encoder_frames.ndim == 3
+            and hidden_states.shape[:2] == encoder_frames.shape[:2]
+        ), "yield head expects aligned hidden and audio tensors [B, T, D]"
         audio_context, updated_history = self.encode_audio(
             encoder_frames, audio_history
         )

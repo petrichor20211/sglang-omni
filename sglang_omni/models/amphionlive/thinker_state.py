@@ -106,7 +106,7 @@ class AmphionLiveSessionState:
             return
         else:
             pass
-        self.talker_speaking = bool(speaking)
+        self.talker_speaking = speaking
         self.talker_speaking_reply_id = reply_id
         if (
             not self.talker_speaking
@@ -307,10 +307,10 @@ class AmphionLiveSessionState:
         user_run: int,
     ) -> tuple[bool, float]:
         """Return the speech-gated yield decision and its window score."""
-        window_size = max(1, int(self.decode_preset.yield_window))
+        window_size = max(1, self.decode_preset.yield_window)
         if not consumed and speaking:
             self.recent_yield_probabilities = (
-                self.recent_yield_probabilities + [float(yield_probability)]
+                self.recent_yield_probabilities + [yield_probability]
             )[-window_size:]
         else:
             self.recent_yield_probabilities = []
@@ -323,10 +323,10 @@ class AmphionLiveSessionState:
             and window_score >= self.decode_preset.yield_threshold
         )
 
-        min_speech_frames = int(self.decode_preset.min_user_speech_frames)
+        min_speech_frames = self.decode_preset.min_user_speech_frames
         if min_speech_frames > 0:
             confirmed = user_run >= min_speech_frames
-            grace_frames = int(self.decode_preset.yield_speech_grace_frames)
+            grace_frames = self.decode_preset.yield_speech_grace_frames
             if grace_frames > 0:
                 if not speaking or consumed:
                     self.last_confirmed_speech = None

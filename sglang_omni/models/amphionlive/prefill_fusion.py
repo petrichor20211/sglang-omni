@@ -106,14 +106,11 @@ def slice_fusion_suffix(
     uncached_positions: int,
 ) -> list[torch.Tensor]:
     """Slice the exact trailing uncached fusion rows aligned with session KV."""
-    if cached_positions + uncached_positions != state.position_count:
-        raise RuntimeError(
-            "AmphionLive fusion history is not aligned with session KV: "
-            f"cached={cached_positions} uncached={uncached_positions} "
-            f"position_count={state.position_count}"
-        )
-    else:
-        pass
+    assert cached_positions + uncached_positions == state.position_count, (
+        "AmphionLive fusion history is not aligned with session KV: "
+        f"cached={cached_positions} uncached={uncached_positions} "
+        f"position_count={state.position_count}"
+    )
     remaining_positions = uncached_positions
     suffix_blocks: list[torch.Tensor] = []
     for block in reversed(state.fusion_rows):
@@ -124,11 +121,9 @@ def slice_fusion_suffix(
             break
         else:
             pass
-    if remaining_positions != 0:
-        raise RuntimeError("AmphionLive fusion history is incomplete")
-    else:
-        suffix_blocks.reverse()
-        return suffix_blocks
+    assert remaining_positions == 0, "AmphionLive fusion history is incomplete"
+    suffix_blocks.reverse()
+    return suffix_blocks
 
 
 def fuse_system_prefix(

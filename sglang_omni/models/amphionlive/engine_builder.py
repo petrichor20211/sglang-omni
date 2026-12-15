@@ -108,9 +108,9 @@ class AmphionLiveThinkerEngineBuilder(
     ) -> None:
         self.spec: AmphionLiveSpec = spec
         self.max_open_sessions: int = max(1, int(max_open_sessions))
-        self.idle_pause: bool = bool(idle_pause)
+        self.idle_pause: bool = idle_pause
         self.quantization: QuantizationKind | None = quantization
-        self.enable_prefill_cuda_graph: bool = bool(enable_prefill_cuda_graph)
+        self.enable_prefill_cuda_graph: bool = enable_prefill_cuda_graph
         self.prefill_coalesce_wait_ms: float = max(0.0, float(prefill_coalesce_wait_ms))
         if spec.is_hybrid_backbone:
             self.model_arch_override = AMPHIONLIVE_QWEN35_ARCH

@@ -45,12 +45,9 @@ def extract_last_hidden_rows(
 ) -> torch.Tensor:
     """Extract final token hidden states for selected requests without per-row host syncs."""
     raw_hidden = logits_output.hidden_states
-    if raw_hidden is None:
-        raise RuntimeError(
-            "AmphionLive Thinker requires CaptureHiddenMode.LAST hidden states"
-        )
-    else:
-        pass
+    assert (
+        raw_hidden is not None
+    ), "AmphionLive Thinker requires CaptureHiddenMode.LAST hidden states"
     if int(raw_hidden.shape[0]) == batch_size and row_indices == list(
         range(batch_size)
     ):
