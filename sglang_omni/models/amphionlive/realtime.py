@@ -376,7 +376,7 @@ def build_session_request(
             raise ProtocolError(
                 "invalid_request", str(exc), f"session.sglang.{reference_field}"
             ) from exc
-    params: dict[str, JsonValue | bytes] = {
+    session_parameters: dict[str, JsonValue | bytes] = {
         "mode": pipeline_config.default_mode,
         "prompt_language": pipeline_config.default_prompt_language,
         "instructions": session_config.get("instructions"),
@@ -388,7 +388,7 @@ def build_session_request(
         "decode": pipeline_config.decode.to_override_dict(),
         "idle_pause": pipeline_config.idle_pause,
     }
-    return OmniRequest(inputs=None, params=params)
+    return OmniRequest(inputs=None, params=session_parameters)
 
 
 class AmphionLiveOutputConverter:

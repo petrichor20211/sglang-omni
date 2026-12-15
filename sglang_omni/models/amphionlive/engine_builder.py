@@ -175,12 +175,12 @@ class AmphionLiveThinkerEngineBuilder(SGLangGenerationEngineBuilder):
         server_args: ServerArgs,
     ) -> None:
         model = model_worker.model_runner.model
-        cfg = resolved_view(server_args)
-        decode_max_bs = get_decode_cuda_graph_max_bs(server_args)
+        server_config = resolved_view(server_args)
+        maximum_decode_batch_size = get_decode_cuda_graph_max_bs(server_args)
         target_slots = max(
             HYBRID_DECODE_GRAPH_BUFFER_SLOTS,
-            int(cfg.max_running_requests or 1),
-            int(decode_max_bs or 1),
+            int(server_config.max_running_requests or 1),
+            int(maximum_decode_batch_size or 1),
         )
         assert isinstance(model, DecodeEmbeddingBufferMixin)
         model.ensure_decode_embeds_buffer(target_slots)
@@ -190,21 +190,21 @@ class AmphionLiveThinkerEngineBuilder(SGLangGenerationEngineBuilder):
     ) -> None:
         assert isinstance(model, DecodeEmbeddingBufferMixin)
         buffer = model.decode_embeds_buffer
-        model_buffer_bs = int(buffer.shape[0]) if buffer is not None else None
+        model_buffer_batch_size = int(buffer.shape[0]) if buffer is not None else None
         validate_generation_batch_policy(
             model_name=self.model_name,
             server_args=server_args,
-            model_buffer_bs=model_buffer_bs,
+            model_buffer_bs=model_buffer_batch_size,
             allowed_prefill_backends=self.allowed_prefill_cuda_graph_backends(),
         )
 
     def customize_server_args(self, server_args: ServerArgs) -> None:
-        cfg = resolved_view(server_args)
+        server_config = resolved_view(server_args)
         if (
-            cfg.cuda_graph_config.prefill.backend == CudaGraphBackend.FULL
-            and cfg.cuda_graph_config.prefill.full_prefill_max_req is None
+            server_config.cuda_graph_config.prefill.backend == CudaGraphBackend.FULL
+            and server_config.cuda_graph_config.prefill.full_prefill_max_req is None
         ):
-            cfg.cuda_graph_config.prefill.full_prefill_max_req = (
+            server_config.cuda_graph_config.prefill.full_prefill_max_req = (
                 self.max_open_sessions + EXTRA_THINKER_REQUEST_SLOTS
             )
         else:

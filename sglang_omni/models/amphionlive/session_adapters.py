@@ -245,13 +245,15 @@ class AmphionLiveThinkerAdapter(ARSessionAdapter):
     def open(
         self, session_identity: SessionIdentity, request: OmniRequest
     ) -> TimedChunk | None:
-        params: Mapping[str, JsonValue] = (
+        session_parameters: Mapping[str, JsonValue] = (
             request.params if isinstance(request.params, Mapping) else {}
         )
-        mode = parse_session_mode(params.get("mode"))
-        language = parse_prompt_language(params.get("prompt_language"))
-        memories = parse_string_list(params.get("memories"), field_name="memories")
-        account_instructions_raw = params.get("account_instructions", "")
+        mode = parse_session_mode(session_parameters.get("mode"))
+        language = parse_prompt_language(session_parameters.get("prompt_language"))
+        memories = parse_string_list(
+            session_parameters.get("memories"), field_name="memories"
+        )
+        account_instructions_raw = session_parameters.get("account_instructions", "")
         if account_instructions_raw is None:
             account_instructions = ""
         elif isinstance(account_instructions_raw, str):
@@ -259,7 +261,7 @@ class AmphionLiveThinkerAdapter(ARSessionAdapter):
         else:
             raise ValueError("account_instructions must be a string")
 
-        raw_system_ids = params.get("system_ids")
+        raw_system_ids = session_parameters.get("system_ids")
         if raw_system_ids is not None:
             if not isinstance(raw_system_ids, list) or not all(
                 isinstance(token_id, int) and not isinstance(token_id, bool)
@@ -276,7 +278,7 @@ class AmphionLiveThinkerAdapter(ARSessionAdapter):
                 system_ids = list(raw_system_ids)
         else:
             prompt_context = self.layout.build_session_context(
-                params,
+                session_parameters,
                 mode=mode,
                 language=language,
                 memories=memories,
@@ -288,7 +290,7 @@ class AmphionLiveThinkerAdapter(ARSessionAdapter):
                 tools=selection if mode == "delegation" or selection.tools else False,
             )
 
-        raw_decode = params.get("decode")
+        raw_decode = session_parameters.get("decode")
         if raw_decode is None:
             decode_overrides: Mapping[str, JsonValue] = {}
         elif isinstance(raw_decode, Mapping):
@@ -306,7 +308,9 @@ class AmphionLiveThinkerAdapter(ARSessionAdapter):
             "bias_window" not in decode_overrides
             or decode_overrides["bias_window"] is not None
         )
-        idle_pause = optional_bool(params, "idle_pause", self.default_idle_pause)
+        idle_pause = optional_bool(
+            session_parameters, "idle_pause", self.default_idle_pause
+        )
         replay_barge_in = optional_bool(decode_overrides, "replay_barge_in", True)
         replay_max_frames = max(
             1,
@@ -465,13 +469,13 @@ class AmphionLiveThinkerAdapter(ARSessionAdapter):
             return {}
         else:
             timings: dict[str, float] = {}
-            for metric_name, value in raw_timings.items():
+            for metric_name, metric_value in raw_timings.items():
                 if (
                     isinstance(metric_name, str)
-                    and isinstance(value, (int, float))
-                    and not isinstance(value, bool)
+                    and isinstance(metric_value, (int, float))
+                    and not isinstance(metric_value, bool)
                 ):
-                    timings[metric_name] = float(value)
+                    timings[metric_name] = float(metric_value)
                 else:
                     pass
             return timings
@@ -721,7 +725,7 @@ class AmphionLiveThinkerAdapter(ARSessionAdapter):
     def make_request(
         self, payload: StagePayload, opening_token_ids: list[int], max_new_tokens: int
     ) -> Req:
-        sampling_params = SamplingParams(
+        sampling_parameters = SamplingParams(
             max_new_tokens=max_new_tokens,
             temperature=0.0,
             top_p=1.0,
@@ -729,17 +733,17 @@ class AmphionLiveThinkerAdapter(ARSessionAdapter):
             ignore_eos=True,
             skip_special_tokens=False,
         )
-        sampling_params.normalize(self.tokenizer)
-        sglang_req = Req(
+        sampling_parameters.normalize(self.tokenizer)
+        sglang_request = Req(
             payload.request_id,
             "",
             array("q", opening_token_ids),
-            sampling_params,
+            sampling_parameters,
             vocab_size=self.spec.vocab_size,
         )
-        sglang_req.tokenizer = self.tokenizer
-        sglang_req.return_hidden_states = True
-        return sglang_req
+        sglang_request.tokenizer = self.tokenizer
+        sglang_request.return_hidden_states = True
+        return sglang_request
 
     def build(
         self,
@@ -852,10 +856,10 @@ class AmphionLiveThinkerAdapter(ARSessionAdapter):
             expected_new_positions=new_position_count,
         )
 
-        sglang_req = self.make_request(payload, opening_token_ids, max_burst_tokens)
+        sglang_request = self.make_request(payload, opening_token_ids, max_burst_tokens)
         unit_eos = optional_bool(payload_mapping, "eos", bool(chunk.eos))
         return AmphionLiveUnitRequestData(
-            req=sglang_req,
+            req=sglang_request,
             input_ids=torch.tensor(opening_token_ids, dtype=torch.long),
             max_new_tokens=max_burst_tokens,
             input_embeds_are_projected=True,

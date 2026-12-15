@@ -236,11 +236,13 @@ def normalize_json_value(raw_value: object, *, field_name: str) -> JsonValue:
         ]
     elif isinstance(raw_value, Mapping):
         normalized: JsonObject = {}
-        for key, value in raw_value.items():
-            if not isinstance(key, str):
+        for field_key, field_value in raw_value.items():
+            if not isinstance(field_key, str):
                 raise ValueError(f"{field_name} mapping keys must be strings")
             else:
-                normalized[key] = normalize_json_value(value, field_name=field_name)
+                normalized[field_key] = normalize_json_value(
+                    field_value, field_name=field_name
+                )
         return normalized
     else:
         raise ValueError(
@@ -257,35 +259,35 @@ def normalize_json_object(raw_value: object, *, field_name: str) -> JsonObject:
 
 
 def require_int(mapping: Mapping[str, object], field_name: str) -> int:
-    value = mapping.get(field_name)
-    if isinstance(value, bool) or not isinstance(value, int):
-        raise ValueError(f"Expected integer for {field_name!r}, got {value!r}")
+    field_value = mapping.get(field_name)
+    if isinstance(field_value, bool) or not isinstance(field_value, int):
+        raise ValueError(f"Expected integer for {field_name!r}, got {field_value!r}")
     else:
-        return value
+        return field_value
 
 
 def require_float(mapping: Mapping[str, object], field_name: str) -> float:
-    value = mapping.get(field_name)
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise ValueError(f"Expected float for {field_name!r}, got {value!r}")
+    field_value = mapping.get(field_name)
+    if isinstance(field_value, bool) or not isinstance(field_value, (int, float)):
+        raise ValueError(f"Expected float for {field_name!r}, got {field_value!r}")
     else:
-        return float(value)
+        return float(field_value)
 
 
 def require_bool(mapping: Mapping[str, object], field_name: str) -> bool:
-    value = mapping.get(field_name)
-    if not isinstance(value, bool):
-        raise ValueError(f"Expected boolean for {field_name!r}, got {value!r}")
+    field_value = mapping.get(field_name)
+    if not isinstance(field_value, bool):
+        raise ValueError(f"Expected boolean for {field_name!r}, got {field_value!r}")
     else:
-        return value
+        return field_value
 
 
 def require_str(mapping: Mapping[str, object], field_name: str) -> str:
-    value = mapping.get(field_name)
-    if not isinstance(value, str):
-        raise ValueError(f"Expected string for {field_name!r}, got {value!r}")
+    field_value = mapping.get(field_name)
+    if not isinstance(field_value, str):
+        raise ValueError(f"Expected string for {field_name!r}, got {field_value!r}")
     else:
-        return value
+        return field_value
 
 
 def optional_int(mapping: Mapping[str, object], field_name: str, default: int) -> int:
@@ -898,8 +900,8 @@ def load_optional_string_mapping(path: Path) -> dict[str, str]:
     else:
         raw_mapping = json.loads(path.read_text(encoding="utf-8"))
         if not isinstance(raw_mapping, dict) or not all(
-            isinstance(key, str) and isinstance(value, str)
-            for key, value in raw_mapping.items()
+            isinstance(field_key, str) and isinstance(field_value, str)
+            for field_key, field_value in raw_mapping.items()
         ):
             raise ValueError(f"{path}: expected JSON object mapping strings to strings")
         else:
@@ -992,15 +994,17 @@ class SessionPromptLayout:
             spec.frontend_contract_path,
             expected_sha256=spec.frontend_contract_sha256,
         )
-        config_path = spec.model_dir / "config.json"
-        if contract.sha256 == V5_1_CONTRACT_SHA256 and config_path.is_file():
-            config = json.loads(config_path.read_text(encoding="utf-8"))
+        backbone_config_path = spec.model_dir / "config.json"
+        if contract.sha256 == V5_1_CONTRACT_SHA256 and backbone_config_path.is_file():
+            backbone_config = json.loads(
+                backbone_config_path.read_text(encoding="utf-8")
+            )
             checkpoint = (
-                config.get("model_type"),
-                config.get("vocab_size"),
-                config.get("hidden_size"),
-                config.get("num_hidden_layers"),
-                config.get("intermediate_size"),
+                backbone_config.get("model_type"),
+                backbone_config.get("vocab_size"),
+                backbone_config.get("hidden_size"),
+                backbone_config.get("num_hidden_layers"),
+                backbone_config.get("intermediate_size"),
             )
             prompt_profile = CHECKPOINT_PROMPT_PROFILES.get(
                 checkpoint, "9b_reproduction"

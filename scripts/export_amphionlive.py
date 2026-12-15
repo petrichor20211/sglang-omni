@@ -142,8 +142,8 @@ def merge_duplex_heads(
 ) -> tuple[dict[str, torch.Tensor], dict[str, JsonValue]]:
     """Merge the head and audio projection weights and infer the head architecture."""
     heads_path = thinker_dir / "heads.safetensors"
-    audio_proj_path = thinker_dir / "audio_proj.safetensors"
-    for required_path in (heads_path, audio_proj_path):
+    audio_projection_path = thinker_dir / "audio_proj.safetensors"
+    for required_path in (heads_path, audio_projection_path):
         if not required_path.is_file():
             raise FileNotFoundError(
                 f"Published AmphionLive checkpoint missing {required_path.name} in {thinker_dir}"
@@ -152,72 +152,81 @@ def merge_duplex_heads(
             pass
 
     heads = load_safetensors(str(heads_path))
-    audio_proj = load_safetensors(str(audio_proj_path))
+    audio_projection_weights = load_safetensors(str(audio_projection_path))
     merged: dict[str, torch.Tensor] = dict(heads)
-    for key, tensor in audio_proj.items():
-        prefixed_key = key if key.startswith("audio_proj.") else f"audio_proj.{key}"
-        merged[prefixed_key] = tensor
+    for weight_name, tensor in audio_projection_weights.items():
+        prefixed_weight_name = (
+            weight_name
+            if weight_name.startswith("audio_proj.")
+            else f"audio_proj.{weight_name}"
+        )
+        merged[prefixed_weight_name] = tensor
 
-    encoder_dim = int(merged["audio_proj.norm.weight"].shape[0])
-    fusion_dim = int(merged["fusion.norm.weight"].shape[0])
+    encoder_dimension = int(merged["audio_proj.norm.weight"].shape[0])
+    fusion_dimension = int(merged["fusion.norm.weight"].shape[0])
     open_user_norm = "fusion.text_rms" in merged
 
-    fusion_rel_bias_keys = sorted(
-        key
-        for key in merged
-        if key.startswith("fusion.window_transformer.")
-        and key.endswith(".relative_bias")
+    fusion_bias_weights = sorted(
+        weight_name
+        for weight_name in merged
+        if weight_name.startswith("fusion.window_transformer.")
+        and weight_name.endswith(".relative_bias")
     )
-    if fusion_rel_bias_keys:
+    if fusion_bias_weights:
         fusion_window_frames = 1 + sum(
-            int(merged[key].shape[1]) - 1 for key in fusion_rel_bias_keys
+            int(merged[weight_name].shape[1]) - 1 for weight_name in fusion_bias_weights
         )
     else:
         fusion_window_frames = 37
 
     yield_layer_indices = sorted(
         {
-            int(key.split(".")[2])
-            for key in merged
-            if key.startswith("audio_yield_head.layers.")
+            int(weight_name.split(".")[2])
+            for weight_name in merged
+            if weight_name.startswith("audio_yield_head.layers.")
         }
     )
     yield_audio_config: dict[str, JsonValue] | None = None
     yield_audio_banded = False
     if yield_layer_indices:
-        yield_audio_dim = int(merged["audio_yield_head.audio_proj.0.weight"].shape[0])
-        yield_dim = int(merged["audio_yield_head.audio_proj.1.weight"].shape[0])
-        ffn_hidden = int(merged["audio_yield_head.layers.0.linear1.weight"].shape[0])
-        yield_rel_bias_keys = sorted(
-            key
-            for key in merged
-            if key.startswith("audio_yield_head.layers.")
-            and key.endswith(".relative_bias")
+        yield_audio_dimension = int(
+            merged["audio_yield_head.audio_proj.0.weight"].shape[0]
         )
-        yield_audio_banded = bool(yield_rel_bias_keys)
-        if yield_rel_bias_keys:
-            num_heads = int(merged[yield_rel_bias_keys[0]].shape[0])
+        yield_dimension = int(merged["audio_yield_head.audio_proj.1.weight"].shape[0])
+        feed_forward_width = int(
+            merged["audio_yield_head.layers.0.linear1.weight"].shape[0]
+        )
+        yield_bias_weights = sorted(
+            weight_name
+            for weight_name in merged
+            if weight_name.startswith("audio_yield_head.layers.")
+            and weight_name.endswith(".relative_bias")
+        )
+        yield_audio_banded = bool(yield_bias_weights)
+        if yield_bias_weights:
+            head_count = int(merged[yield_bias_weights[0]].shape[0])
             yield_window_frames = 1 + sum(
-                int(merged[key].shape[1]) - 1 for key in yield_rel_bias_keys
+                int(merged[weight_name].shape[1]) - 1
+                for weight_name in yield_bias_weights
             )
         else:
-            num_heads = 8
+            head_count = 8
             yield_window_frames = fusion_window_frames
         yield_audio_config = {
-            "audio_dim": yield_audio_dim,
-            "dim": yield_dim,
+            "audio_dim": yield_audio_dimension,
+            "dim": yield_dimension,
             "window_frames": yield_window_frames,
             "num_layers": len(yield_layer_indices),
-            "num_heads": num_heads,
-            "ffn_mult": max(1, ffn_hidden // yield_dim),
+            "num_heads": head_count,
+            "ffn_mult": max(1, feed_forward_width // yield_dimension),
             "null_hidden": "audio_yield_head.null_hidden" in merged,
         }
     else:
         pass
 
     inferred: dict[str, JsonValue] = {
-        "encoder_dim": encoder_dim,
-        "fusion_dim": fusion_dim,
+        "encoder_dim": encoder_dimension,
+        "fusion_dim": fusion_dimension,
         "fusion_window_frames": fusion_window_frames,
         "open_user_norm": open_user_norm,
         "yield_audio_config": yield_audio_config,
@@ -350,18 +359,18 @@ def export_hf_bundle(
     validate_talker_dir(talker_dir)
     validate_encoder_dir(encoder_dir)
 
-    hf_config = read_json_object(thinker_dir / "config.json")
+    backbone_config = read_json_object(thinker_dir / "config.json")
     duplex_config = read_json_object(thinker_dir / "duplex_config.json")
 
-    model_type = hf_config.get("model_type")
+    model_type = backbone_config.get("model_type")
     if model_type not in ("qwen3_5_text", "qwen3"):
         raise ValueError(
             f"Unsupported Thinker model_type {model_type!r} in {thinker_dir / 'config.json'}"
         )
     else:
         pass
-    hidden_size = int(hf_config["hidden_size"])
-    vocab_size = int(hf_config["vocab_size"])
+    hidden_size = int(backbone_config["hidden_size"])
+    vocab_size = int(backbone_config["vocab_size"])
 
     shard_paths, index_path = resolve_backbone_shards(thinker_dir)
     merged_heads, inferred_heads = merge_duplex_heads(thinker_dir)

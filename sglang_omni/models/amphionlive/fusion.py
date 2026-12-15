@@ -109,29 +109,31 @@ class BandedWindowLayer(nn.Module):
         output_tokens: int | None = None,
         valid_start: torch.Tensor | None = None,
     ) -> torch.Tensor:
-        batch_size, sequence_length, model_dim = sequence_features.shape
-        head_dim = model_dim // self.num_heads
+        batch_size, sequence_length, model_dimension = sequence_features.shape
+        head_dimension = model_dimension // self.num_heads
         if output_tokens is None or output_tokens >= sequence_length:
             query_length = sequence_length
             key_start = 0
-            kv_features = sequence_features
+            key_value_features = sequence_features
         else:
             query_length = output_tokens
             query_start = sequence_length - query_length
             key_start = max(0, query_start - self.lookback)
-            kv_features = sequence_features[:, key_start:]
-        key_length = int(kv_features.shape[1])
-        qkv_projected = (
-            self.qkv(self.norm1(kv_features))
-            .view(batch_size, key_length, 3, self.num_heads, head_dim)
+            key_value_features = sequence_features[:, key_start:]
+        key_length = int(key_value_features.shape[1])
+        projected_queries_keys_values = (
+            self.qkv(self.norm1(key_value_features))
+            .view(batch_size, key_length, 3, self.num_heads, head_dimension)
             .permute(2, 0, 3, 1, 4)
         )
         if query_length < key_length:
-            query = qkv_projected[0][:, :, -query_length:, :]
+            attention_queries = projected_queries_keys_values[0][
+                :, :, -query_length:, :
+            ]
         else:
-            query = qkv_projected[0]
-        key = qkv_projected[1]
-        value = qkv_projected[2]
+            attention_queries = projected_queries_keys_values[0]
+        attention_keys = projected_queries_keys_values[1]
+        attention_values = projected_queries_keys_values[2]
         query_positions = torch.arange(
             sequence_length - query_length,
             sequence_length,
@@ -148,7 +150,7 @@ class BandedWindowLayer(nn.Module):
             (frame_distance < 0) | (frame_distance > self.lookback),
             float("-inf"),
         )
-        attention_mask = attention_bias.to(query.dtype).unsqueeze(0)
+        attention_mask = attention_bias.to(attention_queries.dtype).unsqueeze(0)
         if valid_start is not None:
             invalid_keys = key_positions[None, :] < valid_start[:, None]
             valid_queries = query_positions[None, :] >= valid_start[:, None]
@@ -159,9 +161,9 @@ class BandedWindowLayer(nn.Module):
         else:
             pass
         attention_output = F.scaled_dot_product_attention(
-            query,
-            key,
-            value,
+            attention_queries,
+            attention_keys,
+            attention_values,
             attn_mask=attention_mask,
         )
         if query_length < sequence_length:
@@ -170,7 +172,7 @@ class BandedWindowLayer(nn.Module):
             residual_features = sequence_features
         attended = residual_features + self.out_proj(
             attention_output.transpose(1, 2).reshape(
-                batch_size, query_length, model_dim
+                batch_size, query_length, model_dimension
             )
         )
         return attended + self.linear2(F.gelu(self.linear1(self.norm2(attended))))
@@ -253,8 +255,8 @@ class UserChannelFusion(nn.Module):
     ) -> tuple[torch.Tensor, torch.Tensor]:
         """Return fused Thinker embeddings and projected frames for the causal history."""
         closed_mask = is_closed_slot.unsqueeze(-1)
-        carrier_embeds = torch.where(closed_mask, user_embeds, text_embeds)
-        projected_frames = self.carrier_proj(carrier_embeds) + self.user_proj(
+        carrier_embeddings = torch.where(closed_mask, user_embeds, text_embeds)
+        projected_frames = self.carrier_proj(carrier_embeddings) + self.user_proj(
             user_embeds
         )
         step_count = int(projected_frames.shape[1])
@@ -276,28 +278,28 @@ class UserChannelFusion(nn.Module):
                 output_tokens=step_count,
                 left_pad_frames=max(0, max_lookback - history_length),
             )
-        open_user_embeds = torch.where(
+        open_user_embeddings = torch.where(
             closed_mask, torch.zeros_like(user_embeds), user_embeds
         )
         if self.open_user_norm:
             rms_scale = (
-                open_user_embeds.float()
+                open_user_embeddings.float()
                 .pow(2)
                 .mean(dim=-1, keepdim=True)
                 .add(OPEN_USER_NORM_EPS)
                 .sqrt()
             )
-            open_user_embeds = (
-                open_user_embeds.float() * (self.text_rms / rms_scale)
+            open_user_embeddings = (
+                open_user_embeddings.float() * (self.text_rms / rms_scale)
             ).to(user_embeds.dtype)
         else:
             pass
-        fused_embeds = (
-            carrier_embeds
-            + self.open_user_scale * open_user_embeds
+        fused_embeddings = (
+            carrier_embeddings
+            + self.open_user_scale * open_user_embeddings
             + self.residual_scale * self.up_proj(self.norm(window_output))
         )
-        return fused_embeds, projected_frames
+        return fused_embeddings, projected_frames
 
     def fuse_open_text(
         self, text_embeds: torch.Tensor, history: torch.Tensor
