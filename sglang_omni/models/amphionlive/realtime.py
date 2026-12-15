@@ -7,6 +7,7 @@ import asyncio
 import io
 import json
 import wave
+from collections import deque
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
@@ -791,13 +792,26 @@ class AmphionLiveRealtimeAdapter(CoordinatorAdapter):
         client.publish = self.publish_speech
         self.input_lock: asyncio.Lock = asyncio.Lock()
         self.next_input_sequence: int = 0
+        self.speech_units: deque[Unit] = deque()
         self.audio_end_ms: float = 0.0
         self.input_ended: bool = False
 
     async def publish_speech(self, output: OutputChunk) -> None:
         assert self.output_sink is not None
+        # note (yutong): Speech advances in order but may skip interrupted frames.
+        # Retain the source unit through the last PCM packet, including EOS drain.
+        while (
+            self.speech_units
+            and self.speech_units[0].pipeline_sequence < output.input_seq
+        ):
+            self.speech_units.popleft()
+        unit = self.speech_units[0] if self.speech_units else None
+        if unit is not None and unit.pipeline_sequence != output.input_seq:
+            unit = None
+        else:
+            pass
         for event in self.output_converter(output):
-            await self.output_sink(event)
+            await self.output_sink(event, unit)
 
     async def build_open_request(self, config: SessionConfiguration) -> OmniRequest:
         extension = config.get("sglang", {})
@@ -810,9 +824,9 @@ class AmphionLiveRealtimeAdapter(CoordinatorAdapter):
 
     async def process(self, unit: Unit) -> int:
         async with self.input_lock:
-            consumed = await super().process(
-                replace(unit, input_sequence=self.next_input_sequence)
-            )
+            unit = replace(unit, input_sequence=self.next_input_sequence)
+            self.speech_units.append(replace(unit, pcm=b"", images=()))
+            consumed = await super().process(unit)
             self.next_input_sequence += 1
             self.audio_end_ms = samples_to_ms(
                 unit.start_sample + consumed, INPUT_SAMPLE_RATE_HZ
