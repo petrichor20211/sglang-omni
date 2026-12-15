@@ -10,10 +10,7 @@ from dataclasses import dataclass, replace
 from importlib import import_module
 from typing import TypedDict
 
-from sglang_omni.models.amphionlive.config import (
-    DEFAULT_DIT_PATCH_CAPACITY,
-    DEFAULT_MAX_SESSIONS,
-)
+from sglang_omni.models.amphionlive.config import DEFAULT_MAX_SESSIONS
 from sglang_omni.models.amphionlive.spec import (
     AMPHIONLIVE_OUTPUT_FORMAT,
     DEFAULT_MAX_PATCHES,
@@ -29,7 +26,6 @@ from sglang_omni.models.amphionlive.talker_async import (
 )
 from sglang_omni.models.amphionlive.talker_utils import (
     DEFAULT_EOS_THRESHOLD,
-    DEFAULT_ODE_STEPS,
     DEFAULT_SPEECH_DELAY_FRAMES,
     DOTS_SAMPLE_RATE_HZ,
     PATCH_DURATION_MS,
@@ -221,9 +217,7 @@ class TalkerStepPayload(TypedDict):
 class TalkerHooks(SessionHooks):
     """SGLang-Omni SessionHooks driving Stage 2 Talker; appends of different sessions may run concurrently."""
 
-    def __init__(
-        self, backend: AsyncTalkerBackend, *, default_voice: str = "serena"
-    ) -> None:
+    def __init__(self, backend: AsyncTalkerBackend, *, default_voice: str) -> None:
         self.backend = backend
         self.default_voice = default_voice
         self.lifecycles: dict[str, TalkerReplyLifecycle] = {}
@@ -590,10 +584,10 @@ def create_talker_scheduler(
     device: str | None = None,
     gpu_id: int | None = None,
     max_open_sessions: int = DEFAULT_MAX_SESSIONS,
-    ode_steps: int = DEFAULT_ODE_STEPS,
-    dit_patch_capacity: int = DEFAULT_DIT_PATCH_CAPACITY,
+    ode_steps: int,
+    dit_patch_capacity: int,
     output_sample_rate_hz: int = DOTS_SAMPLE_RATE_HZ,
-    default_voice: str = "serena",
+    default_voice: str,
     enable_cuda_graph: bool = True,
     enable_incremental_audio_vae: bool = True,
     lead_trim_ms: int = PATCH_DURATION_MS,
