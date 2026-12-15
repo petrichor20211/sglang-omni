@@ -209,21 +209,23 @@ class AmphionLiveThinkerAdapter(ARSessionAdapter):
         default_idle_pause: bool,
         prefill_coalesce_wait_ms: float = DEFAULT_COALESCE_MS,
     ) -> None:
-        self.model = model
-        self.heads = heads
-        self.spec = spec
-        self.layout = layout
-        self.tokenizer = tokenizer
-        self.context_length = context_length
-        self.default_idle_pause = default_idle_pause
-        self.prefill_coalesce_wait_ms = max(0.0, float(prefill_coalesce_wait_ms))
-        self.scheduler: OmniScheduler | None = None
+        self.model: AmphionLiveBackboneModel = model
+        self.heads: DuplexHeads = heads
+        self.spec: AmphionLiveSpec = spec
+        self.layout: SessionPromptLayout = layout
+        self.tokenizer: PreTrainedTokenizerBase = tokenizer
+        self.context_length: int = context_length
+        self.default_idle_pause: bool = default_idle_pause
+        self.prefill_coalesce_wait_ms: float = max(0.0, float(prefill_coalesce_wait_ms))
+        self.scheduler: OmniScheduler[AmphionLiveUnitRequestData] | None = None
         self.fusion_history_frames: int = max(0, spec.fusion_window_frames - 1)
         self.placeholder_token_id: int = 1 if tokenizer.bos_token_id == 0 else 0
         self.states: dict[SessionIdentity, AmphionLiveSessionState] = {}
         self.checkpoints: dict[SessionIdentity, FrameCheckpoint] = {}
 
-    def bind_scheduler(self, scheduler: OmniScheduler) -> None:
+    def bind_scheduler(
+        self, scheduler: OmniScheduler[AmphionLiveUnitRequestData]
+    ) -> None:
         """Attach the live OmniScheduler so prefill coalescing tracks active sessions."""
         self.scheduler = scheduler
         self.sync_coalesce_target()

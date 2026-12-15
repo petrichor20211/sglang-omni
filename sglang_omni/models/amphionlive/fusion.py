@@ -68,9 +68,9 @@ class AudioProjector(nn.Module):
 
     def __init__(self, input_dim: int, hidden_size: int) -> None:
         super().__init__()
-        self.norm = nn.LayerNorm(input_dim)
-        self.fc1 = nn.Linear(input_dim, hidden_size)
-        self.fc2 = nn.Linear(hidden_size, hidden_size)
+        self.norm: nn.LayerNorm = nn.LayerNorm(input_dim)
+        self.fc1: nn.Linear = nn.Linear(input_dim, hidden_size)
+        self.fc2: nn.Linear = nn.Linear(hidden_size, hidden_size)
 
     def forward(self, encoder_frames: torch.Tensor) -> torch.Tensor:
         hidden_features = self.fc1(self.norm(encoder_frames))
@@ -92,15 +92,17 @@ class BandedWindowLayer(nn.Module):
             raise ValueError("model_dim must be divisible by num_heads")
         else:
             pass
-        self.num_heads = num_heads
-        self.lookback = lookback_frames
-        self.norm1 = nn.LayerNorm(model_dim)
-        self.qkv = nn.Linear(model_dim, 3 * model_dim)
-        self.out_proj = nn.Linear(model_dim, model_dim)
-        self.norm2 = nn.LayerNorm(model_dim)
-        self.linear1 = nn.Linear(model_dim, ffn_dim)
-        self.linear2 = nn.Linear(ffn_dim, model_dim)
-        self.relative_bias = nn.Parameter(torch.zeros(num_heads, lookback_frames + 1))
+        self.num_heads: int = num_heads
+        self.lookback: int = lookback_frames
+        self.norm1: nn.LayerNorm = nn.LayerNorm(model_dim)
+        self.qkv: nn.Linear = nn.Linear(model_dim, 3 * model_dim)
+        self.out_proj: nn.Linear = nn.Linear(model_dim, model_dim)
+        self.norm2: nn.LayerNorm = nn.LayerNorm(model_dim)
+        self.linear1: nn.Linear = nn.Linear(model_dim, ffn_dim)
+        self.linear2: nn.Linear = nn.Linear(ffn_dim, model_dim)
+        self.relative_bias: nn.Parameter = nn.Parameter(
+            torch.zeros(num_heads, lookback_frames + 1)
+        )
 
     def forward(
         self,
@@ -193,14 +195,16 @@ class UserChannelFusion(nn.Module):
         open_user_norm: bool = False,
     ) -> None:
         super().__init__()
-        self.hidden_size = int(hidden_size)
-        self.dim = int(dim)
-        self.window_frames = int(window_frames)
-        self.carrier_proj = nn.Linear(self.hidden_size, self.dim, bias=False)
-        self.user_proj = nn.Linear(self.hidden_size, self.dim, bias=False)
-        self.window_pad = nn.Parameter(torch.zeros(self.dim))
-        self.lookbacks = distribute_lookback_frames(self.window_frames - 1, num_layers)
-        self.window_transformer = nn.ModuleList(
+        self.hidden_size: int = int(hidden_size)
+        self.dim: int = int(dim)
+        self.window_frames: int = int(window_frames)
+        self.carrier_proj: nn.Linear = nn.Linear(self.hidden_size, self.dim, bias=False)
+        self.user_proj: nn.Linear = nn.Linear(self.hidden_size, self.dim, bias=False)
+        self.window_pad: nn.Parameter = nn.Parameter(torch.zeros(self.dim))
+        self.lookbacks: list[int] = distribute_lookback_frames(
+            self.window_frames - 1, num_layers
+        )
+        self.window_transformer: nn.ModuleList = nn.ModuleList(
             [
                 BandedWindowLayer(
                     self.dim,
@@ -211,11 +215,11 @@ class UserChannelFusion(nn.Module):
                 for layer_lookback in self.lookbacks
             ]
         )
-        self.norm = nn.LayerNorm(self.dim)
-        self.up_proj = nn.Linear(self.dim, self.hidden_size, bias=False)
-        self.residual_scale = nn.Parameter(torch.zeros(()))
-        self.open_user_scale = nn.Parameter(torch.zeros(()))
-        self.open_user_norm = bool(open_user_norm)
+        self.norm: nn.LayerNorm = nn.LayerNorm(self.dim)
+        self.up_proj: nn.Linear = nn.Linear(self.dim, self.hidden_size, bias=False)
+        self.residual_scale: nn.Parameter = nn.Parameter(torch.zeros(()))
+        self.open_user_scale: nn.Parameter = nn.Parameter(torch.zeros(()))
+        self.open_user_norm: bool = bool(open_user_norm)
         if self.open_user_norm:
             self.register_buffer("text_rms", torch.zeros(()))
         else:
@@ -413,24 +417,27 @@ class CausalAudioYieldHead(nn.Module):
         else:
             pass
 
-        self.window_frames = window_frames
-        self.num_heads = num_heads
-        self.banded = bool(banded)
+        self.window_frames: int = window_frames
+        self.num_heads: int = num_heads
+        self.banded: bool = bool(banded)
         self.null_hidden: nn.Parameter | None
         if null_hidden:
             self.null_hidden = nn.Parameter(torch.zeros(hidden_size))
         else:
             self.null_hidden = None
 
-        self.audio_proj = nn.Sequential(
+        self.audio_proj: nn.Sequential = nn.Sequential(
             nn.LayerNorm(audio_dim),
             nn.Linear(audio_dim, dim),
         )
-        self.thinker_proj = nn.Sequential(
+        self.thinker_proj: nn.Sequential = nn.Sequential(
             nn.LayerNorm(hidden_size),
             nn.Linear(hidden_size, dim),
         )
-        self.lookbacks = distribute_lookback_frames(window_frames - 1, num_layers)
+        self.lookbacks: list[int] = distribute_lookback_frames(
+            window_frames - 1, num_layers
+        )
+        self.layers: nn.ModuleList
         if self.banded:
             self.layers = nn.ModuleList(
                 [
@@ -453,7 +460,7 @@ class CausalAudioYieldHead(nn.Module):
                     for _ in self.lookbacks
                 ]
             )
-        self.readout = nn.Sequential(
+        self.readout: nn.Sequential = nn.Sequential(
             nn.LayerNorm(2 * dim),
             nn.Linear(2 * dim, dim),
             nn.GELU(),
@@ -696,15 +703,15 @@ class DuplexHeads(nn.Module):
         yield_audio: YieldAudioSpec | None,
     ) -> None:
         super().__init__()
-        self.audio_proj = AudioProjector(encoder_dim, hidden_size)
-        self.fusion = UserChannelFusion(
+        self.audio_proj: AudioProjector = AudioProjector(encoder_dim, hidden_size)
+        self.fusion: UserChannelFusion = UserChannelFusion(
             hidden_size,
             dim=fusion_dim,
             window_frames=fusion_window_frames,
             open_user_norm=open_user_norm,
         )
-        self.control_embedding = nn.Embedding(CONTROL_SLOTS, hidden_size)
-        self.control_head = nn.Linear(hidden_size, CONTROL_SLOTS)
+        self.control_embedding: nn.Embedding = nn.Embedding(CONTROL_SLOTS, hidden_size)
+        self.control_head: nn.Linear = nn.Linear(hidden_size, CONTROL_SLOTS)
         self.audio_yield_head: CausalAudioYieldHead | None
         if yield_audio is not None:
             if yield_audio.audio_dim != encoder_dim:

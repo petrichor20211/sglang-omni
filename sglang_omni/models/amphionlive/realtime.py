@@ -11,6 +11,7 @@ from collections.abc import AsyncIterator, Iterable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import Literal
 
 import numpy as np
 import torch
@@ -76,13 +77,14 @@ REFERENCE_AUDIO_WORKERS = ThreadPoolExecutor(
 )
 AMPHIONLIVE_MAX_OUTPUT_CHUNKS = 1024
 AMPHIONLIVE_MAX_OUTPUT_BYTES = 32 * 1024 * 1024
-NATIVE_TERMINAL_COMPLETED: tuple[ResponseStatus, str] = ("completed", "stop")
-NATIVE_TERMINAL_CUT: tuple[ResponseStatus, str] = ("incomplete", "max_output_tokens")
+NativeTerminal = tuple[ResponseStatus, Literal["stop", "max_output_tokens"]]
+NATIVE_TERMINAL_COMPLETED: NativeTerminal = ("completed", "stop")
+NATIVE_TERMINAL_CUT: NativeTerminal = ("incomplete", "max_output_tokens")
 
 
 def native_terminal_for_reason(
     raw_reason: ReplyDoneReason | None,
-) -> tuple[ResponseStatus, str]:
+) -> NativeTerminal:
     """Map a reply end reason to a realtime status and stop reason."""
     if raw_reason in ("cut", "next_reply", "yield", "max_patches", "eos_drain_timeout"):
         return NATIVE_TERMINAL_CUT
@@ -403,7 +405,7 @@ class AmphionLiveOutputConverter:
         self.response_serial: int = 0
         self.response_call_count: int = 0
         self.unanswered_call_ids: set[str] = set()
-        self.tool_output_rejected = False
+        self.tool_output_rejected: bool = False
 
     def open_response(
         self,
@@ -428,7 +430,7 @@ class AmphionLiveOutputConverter:
         self,
         *,
         status: ResponseStatus,
-        reason: str,
+        reason: Literal["stop", "max_output_tokens", "tool_call"],
         final_text: str = "",
     ) -> list[OutputEvent]:
         if self.response_id is None or self.item_id is None:
@@ -684,7 +686,7 @@ class AmphionLiveControlProxyClient:
     """Proxy Client for CoordinatorAdapter that relays Stage 2 talker_speaking to Stage 1."""
 
     def __init__(self, client: Client) -> None:
-        self.client = client
+        self.client: Client = client
         self.feedback_by_session: dict[SessionIdentity, TalkerSpeakingFeedbackState] = (
             {}
         )

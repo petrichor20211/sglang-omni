@@ -24,6 +24,7 @@ from sglang_omni.models.amphionlive.config import (
     DEFAULT_IDLE_PAUSE,
     DEFAULT_MAX_SESSIONS,
     EXTRA_THINKER_REQUEST_SLOTS,
+    QuantizationKind,
     thinker_server_defaults,
 )
 from sglang_omni.models.amphionlive.fusion import DuplexHeads
@@ -45,6 +46,7 @@ from sglang_omni.models.amphionlive.thinker import (
 from sglang_omni.models.amphionlive.thinker_state import (
     RECENT_USER_HISTORY_FRAMES,
     AmphionLiveSessionState,
+    AmphionLiveUnitRequestData,
 )
 from sglang_omni.proto.request import OmniRequest, StagePayload
 from sglang_omni.proto.session import SessionIdentity, SessionOperation, TimedChunk
@@ -105,16 +107,16 @@ class AmphionLiveThinkerEngineBuilder(SGLangGenerationEngineBuilder):
         *,
         max_open_sessions: int = DEFAULT_MAX_SESSIONS,
         idle_pause: bool = DEFAULT_IDLE_PAUSE,
-        quantization: str | None = None,
+        quantization: QuantizationKind | None = None,
         enable_prefill_cuda_graph: bool = DEFAULT_ENABLE_CUDA_GRAPH,
         prefill_coalesce_wait_ms: float = DEFAULT_COALESCE_MS,
     ) -> None:
-        self.spec = spec
-        self.max_open_sessions = max(1, int(max_open_sessions))
-        self.idle_pause = bool(idle_pause)
-        self.quantization = quantization
-        self.enable_prefill_cuda_graph = bool(enable_prefill_cuda_graph)
-        self.prefill_coalesce_wait_ms = max(0.0, float(prefill_coalesce_wait_ms))
+        self.spec: AmphionLiveSpec = spec
+        self.max_open_sessions: int = max(1, int(max_open_sessions))
+        self.idle_pause: bool = bool(idle_pause)
+        self.quantization: QuantizationKind | None = quantization
+        self.enable_prefill_cuda_graph: bool = bool(enable_prefill_cuda_graph)
+        self.prefill_coalesce_wait_ms: float = max(0.0, float(prefill_coalesce_wait_ms))
         if spec.is_hybrid_backbone:
             self.model_arch_override = AMPHIONLIVE_QWEN35_ARCH
         else:
@@ -263,8 +265,8 @@ class AmphionLiveThinkerEngineBuilder(SGLangGenerationEngineBuilder):
 
     def post_scheduler_setup(
         self,
-        scheduler: OmniScheduler,
-        model_runner: ModelRunner,
+        scheduler: OmniScheduler[AmphionLiveUnitRequestData],
+        model_runner: ModelRunner[AmphionLiveUnitRequestData],
     ) -> None:
         self.adapter.bind_scheduler(scheduler)
         if scheduler.server_args.skip_server_warmup:
@@ -296,7 +298,9 @@ class AmphionLiveThinkerEngineBuilder(SGLangGenerationEngineBuilder):
             return True
 
     @torch.inference_mode()
-    def warm_up_sessions(self, scheduler: OmniScheduler) -> None:
+    def warm_up_sessions(
+        self, scheduler: OmniScheduler[AmphionLiveUnitRequestData]
+    ) -> None:
         bridge = scheduler.session_bridge
         assert bridge is not None
         frame = torch.zeros(self.spec.encoder_dim)
@@ -416,7 +420,7 @@ class AmphionLiveThinkerEngineBuilder(SGLangGenerationEngineBuilder):
         token_to_kv_pool_allocator: BaseTokenToKVPoolAllocator,
         server_args: ServerArgs,
         model_config: ModelConfig,
-    ) -> tuple[OmniScheduler, AmphionLiveThinkerRunner]:
+    ) -> tuple[OmniScheduler[AmphionLiveUnitRequestData], AmphionLiveThinkerRunner]:
         hidden_output_proc = SGLangOutputProcessor(capture_hidden=True)
         return super().build_runtime(
             model_worker=model_worker,
@@ -438,12 +442,12 @@ def create_thinker_scheduler(
     gpu_id: int | None = None,
     max_open_sessions: int = DEFAULT_MAX_SESSIONS,
     idle_pause: bool = DEFAULT_IDLE_PAUSE,
-    quantization: str | None = None,
+    quantization: QuantizationKind | None = None,
     enable_prefill_cuda_graph: bool = DEFAULT_ENABLE_CUDA_GRAPH,
     prefill_coalesce_wait_ms: float = DEFAULT_COALESCE_MS,
     server_args_overrides: dict[str, EngineOverrideValue] | None = None,
     total_gpu_memory_fraction: float | None = None,
-) -> OmniScheduler:
+) -> OmniScheduler[AmphionLiveUnitRequestData]:
     """Create the SGLang-Omni Stage 1 Thinker scheduler for an exported AmphionLive model."""
     resolved_device = resolve_concrete_device(device, gpu_id)
     spec = AmphionLiveSpec.from_model_dir(model_path)

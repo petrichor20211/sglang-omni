@@ -51,7 +51,9 @@ PromptProfile = Literal["training", "9b_reproduction"]
 V5_1_CONTRACT_SHA256 = (
     "2d66759e17302a24a1e2e49dd340a1fed9862adac5d4de259932c68c8ecd57ab"
 )
-CHECKPOINT_PROMPT_PROFILES: dict[tuple[str, int, int, int, int], PromptProfile] = {
+CHECKPOINT_PROMPT_PROFILES: dict[
+    tuple[ModelArchitectureType, int, int, int, int], PromptProfile
+] = {
     ("qwen3", 151936, 1024, 28, 3072): "training",
     ("qwen3", 151936, 2048, 28, 6144): "training",
     ("qwen3", 151936, 2560, 36, 9728): "training",

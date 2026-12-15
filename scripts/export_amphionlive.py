@@ -18,7 +18,11 @@ from safetensors.torch import load_file as load_safetensors
 from safetensors.torch import save_file as save_safetensors
 from transformers import AutoTokenizer
 
-from sglang_omni.models.amphionlive.spec import AmphionLiveSpec, FrontendContract
+from sglang_omni.models.amphionlive.spec import (
+    SUPPORTED_BACKBONE_MODEL_TYPES,
+    AmphionLiveSpec,
+    FrontendContract,
+)
 from sglang_omni.models.amphionlive.talker_utils import TEXT_COND_END_TOKEN
 
 logger = logging.getLogger(__name__)
@@ -363,7 +367,7 @@ def export_hf_bundle(
     duplex_config = read_json_object(thinker_dir / "duplex_config.json")
 
     model_type = backbone_config.get("model_type")
-    if model_type not in ("qwen3_5_text", "qwen3"):
+    if model_type not in SUPPORTED_BACKBONE_MODEL_TYPES:
         raise ValueError(
             f"Unsupported Thinker model_type {model_type!r} in {thinker_dir / 'config.json'}"
         )
