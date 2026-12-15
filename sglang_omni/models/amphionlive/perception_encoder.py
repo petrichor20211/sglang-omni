@@ -19,7 +19,7 @@ from sglang_omni.audio.encoder_state_pool import (
 )
 from sglang_omni.models.amphionlive.frame_payloads import FRAME_SAMPLES
 from sglang_omni.models.amphionlive.perception_audio import (
-    MEL_OVERLAP_FRAMES,
+    MelWindowState,
     StreamingMelExtractor,
 )
 from sglang_omni.platforms.device_graph import CudaDeviceGraphBackend, ReplayableGraph
@@ -232,44 +232,26 @@ def build_silence_prime_snapshot(
     slot_ids = torch.tensor(
         [scratch_slot_id], dtype=torch.long, device=pool.layout.device
     )
-    audio_buffer = torch.zeros(prime_frames * FRAME_SAMPLES, dtype=torch.float32)
-    audio_base_samples = 0
-    mel_used_frames = 0
+    window = MelWindowState(
+        audio_buffer=torch.zeros(prime_frames * FRAME_SAMPLES, dtype=torch.float32),
+        audio_base_samples=0,
+        mel_used_frames=0,
+    )
     produced_frames = 0
 
     with torch.inference_mode():
         while True:
-            is_first_chunk = mel_used_frames == 0
-            chunk_mel_frames = (
-                first_mel_frames if is_first_chunk else subsequent_mel_frames
+            chunk_segment = window.pop_chunk_segment(
+                mel_extractor, first_mel_frames, subsequent_mel_frames
             )
-            mel_end = mel_used_frames + chunk_mel_frames
-            required_samples = (
-                mel_end - 1
-            ) * mel_extractor.hop_length_samples + mel_extractor.half_window_samples
-            if audio_base_samples + int(audio_buffer.numel()) < required_samples:
+            if chunk_segment is None:
                 break
             else:
-                pass
-            segment_start_samples = max(
-                0,
-                (mel_used_frames - MEL_OVERLAP_FRAMES)
-                * mel_extractor.hop_length_samples,
-            )
-            segment_first_mel = (
-                segment_start_samples // mel_extractor.hop_length_samples
-            )
-            segment = audio_buffer[
-                segment_start_samples
-                - audio_base_samples : required_samples
-                - audio_base_samples
-            ]
+                segment, is_first_chunk, start_mel_frame, end_mel_frame = chunk_segment
             mel_batch = mel_extractor.extract_batch(segment.unsqueeze(0), center=True)
-            mel_slice = mel_batch[
-                :,
-                mel_used_frames - segment_first_mel : mel_end - segment_first_mel,
-                :,
-            ].to(dtype=pool.layout.dtype)
+            mel_slice = mel_batch[:, start_mel_frame:end_mel_frame, :].to(
+                dtype=pool.layout.dtype
+            )
             encoded = encode_pooled_encoder_windows(
                 encoder,
                 mel_slice,
@@ -279,18 +261,6 @@ def build_silence_prime_snapshot(
                 num_lookahead_tokens=num_lookahead_tokens,
             )
             produced_frames += int(encoded.shape[1])
-            mel_used_frames = mel_end
-            keep_from_samples = max(
-                0,
-                (mel_used_frames - MEL_OVERLAP_FRAMES)
-                * mel_extractor.hop_length_samples,
-            )
-            drop_samples = keep_from_samples - audio_base_samples
-            if drop_samples > 0:
-                audio_buffer = audio_buffer[drop_samples:]
-                audio_base_samples += drop_samples
-            else:
-                pass
 
     assert (
         produced_frames == prime_frames
@@ -305,9 +275,9 @@ def build_silence_prime_snapshot(
             for cache_key, tensor in pool.convolution_states.items()
         },
         seen_frames=int(pool.seen_frames[scratch_slot_id].item()),
-        audio_tail=audio_buffer.clone(),
-        audio_base_samples=audio_base_samples,
-        mel_used_frames=mel_used_frames,
+        audio_tail=window.audio_buffer.clone(),
+        audio_base_samples=window.audio_base_samples,
+        mel_used_frames=window.mel_used_frames,
     )
     pool.zero_slot_id(scratch_slot_id)
     return snapshot

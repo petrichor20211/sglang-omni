@@ -60,6 +60,9 @@ class StreamingMelExtractor:
             dtype=torch.float32,
         )
 
+    def required_chunk_samples(self, end_mel_frame: int) -> int:
+        return (end_mel_frame - 1) * self.hop_length_samples + self.half_window_samples
+
     @torch.inference_mode()
     def extract_batch(
         self,
@@ -152,18 +155,66 @@ class SpeechActivityDetector:
 
 
 @dataclass(kw_only=True)
-class PerceptionSessionState:
-    """Mutable streaming audio buffer, encoder slot, and VAD state for one session."""
+class MelWindowState:
+    """Unconsumed samples and mel cursor shared by priming and streaming."""
 
-    encoder_slot: EncoderStateSlot
-    speech_detector: SpeechActivityDetector
     audio_buffer: torch.Tensor
     audio_base_samples: int
     mel_used_frames: int
-    ready_frames: deque[torch.Tensor] = field(default_factory=deque)
-    emitted_frame_count: int = 0
-    is_ended: bool = False
 
     @property
     def total_samples(self) -> int:
         return self.audio_base_samples + int(self.audio_buffer.numel())
+
+    def pop_chunk_segment(
+        self,
+        mel_extractor: StreamingMelExtractor,
+        first_mel_frames: int,
+        subsequent_mel_frames: int,
+    ) -> tuple[torch.Tensor, bool, int, int] | None:
+        is_first_chunk = self.mel_used_frames == 0
+        end_mel_frame = self.mel_used_frames + (
+            first_mel_frames if is_first_chunk else subsequent_mel_frames
+        )
+        required_samples = mel_extractor.required_chunk_samples(end_mel_frame)
+        if self.total_samples < required_samples:
+            return None
+        else:
+            pass
+        segment_start_samples = max(
+            0,
+            (self.mel_used_frames - MEL_OVERLAP_FRAMES)
+            * mel_extractor.hop_length_samples,
+        )
+        segment_first_mel = segment_start_samples // mel_extractor.hop_length_samples
+        slice_start_mel = self.mel_used_frames - segment_first_mel
+        slice_end_mel = end_mel_frame - segment_first_mel
+        segment = self.audio_buffer[
+            segment_start_samples
+            - self.audio_base_samples : required_samples
+            - self.audio_base_samples
+        ]
+        self.mel_used_frames = end_mel_frame
+        keep_from_samples = max(
+            0,
+            (self.mel_used_frames - MEL_OVERLAP_FRAMES)
+            * mel_extractor.hop_length_samples,
+        )
+        drop_samples = keep_from_samples - self.audio_base_samples
+        if drop_samples > 0:
+            self.audio_buffer = self.audio_buffer[drop_samples:]
+            self.audio_base_samples += drop_samples
+        else:
+            pass
+        return segment, is_first_chunk, slice_start_mel, slice_end_mel
+
+
+@dataclass(kw_only=True)
+class PerceptionSessionState(MelWindowState):
+    """Mutable streaming audio buffer, encoder slot, and VAD state for one session."""
+
+    encoder_slot: EncoderStateSlot
+    speech_detector: SpeechActivityDetector
+    ready_frames: deque[torch.Tensor] = field(default_factory=deque)
+    emitted_frame_count: int = 0
+    is_ended: bool = False

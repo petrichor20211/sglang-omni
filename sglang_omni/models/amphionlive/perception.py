@@ -108,10 +108,18 @@ class PerceptionHooks(PerceptionBatchMixin, BatchedSessionHooks):
             state.speech_detector.evaluate_block(
                 np.zeros(FRAME_SAMPLES, dtype=np.float32)
             )
+            next_chunk_frames = (
+                self.first_mel_frames
+                if state.mel_used_frames == 0
+                else self.subsequent_mel_frames
+            )
             silence = torch.zeros(
                 max(
                     FRAME_SAMPLES,
-                    self.required_chunk_samples(state) - state.total_samples,
+                    self.mel_extractor.required_chunk_samples(
+                        state.mel_used_frames + next_chunk_frames
+                    )
+                    - state.total_samples,
                 ),
                 dtype=torch.float32,
             )

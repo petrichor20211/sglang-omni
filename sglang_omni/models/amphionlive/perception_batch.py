@@ -17,7 +17,6 @@ from sglang_omni.models.amphionlive.frame_payloads import (
     PCM16_BYTES_PER_SAMPLE,
 )
 from sglang_omni.models.amphionlive.perception_audio import (
-    MEL_OVERLAP_FRAMES,
     BlockSpeechActivity,
     PerceptionSessionState,
     StreamingMelExtractor,
@@ -48,62 +47,6 @@ class PerceptionBatchMixin:
     states: dict[SessionIdentity, PerceptionSessionState]
     subsequent_mel_frames: int
 
-    def required_chunk_samples(self, state: PerceptionSessionState) -> int:
-        chunk_mel_frames = (
-            self.first_mel_frames
-            if state.mel_used_frames == 0
-            else self.subsequent_mel_frames
-        )
-        mel_end = state.mel_used_frames + chunk_mel_frames
-        return (
-            (mel_end - 1) * self.mel_extractor.hop_length_samples
-            + self.mel_extractor.half_window_samples
-        )
-
-    def has_ready_chunk(self, state: PerceptionSessionState) -> bool:
-        return state.total_samples >= self.required_chunk_samples(state)
-
-    def pop_chunk_segment(
-        self, state: PerceptionSessionState
-    ) -> tuple[torch.Tensor, bool, int, int]:
-        is_first_chunk = state.mel_used_frames == 0
-        chunk_mel_frames = (
-            self.first_mel_frames if is_first_chunk else self.subsequent_mel_frames
-        )
-        mel_end = state.mel_used_frames + chunk_mel_frames
-        required_samples = (
-            (mel_end - 1) * self.mel_extractor.hop_length_samples
-            + self.mel_extractor.half_window_samples
-        )
-        segment_start_samples = max(
-            0,
-            (state.mel_used_frames - MEL_OVERLAP_FRAMES)
-            * self.mel_extractor.hop_length_samples,
-        )
-        segment_first_mel = (
-            segment_start_samples // self.mel_extractor.hop_length_samples
-        )
-        slice_start_mel = state.mel_used_frames - segment_first_mel
-        slice_end_mel = mel_end - segment_first_mel
-        segment = state.audio_buffer[
-            segment_start_samples
-            - state.audio_base_samples : required_samples
-            - state.audio_base_samples
-        ]
-        state.mel_used_frames = mel_end
-        keep_from_samples = max(
-            0,
-            (state.mel_used_frames - MEL_OVERLAP_FRAMES)
-            * self.mel_extractor.hop_length_samples,
-        )
-        drop_samples = keep_from_samples - state.audio_base_samples
-        if drop_samples > 0:
-            state.audio_buffer = state.audio_buffer[drop_samples:]
-            state.audio_base_samples += drop_samples
-        else:
-            pass
-        return segment, is_first_chunk, slice_start_mel, slice_end_mel
-
     @torch.inference_mode()
     def encode_ready_sessions(
         self,
@@ -122,12 +65,15 @@ class PerceptionBatchMixin:
                     tuple[PerceptionSessionState, torch.Tensor, int, int]
                 ] = []
                 for state in ready_states:
-                    if not self.has_ready_chunk(state):
+                    chunk_segment = state.pop_chunk_segment(
+                        self.mel_extractor,
+                        self.first_mel_frames,
+                        self.subsequent_mel_frames,
+                    )
+                    if chunk_segment is None:
                         continue
                     else:
-                        segment, is_first, start_mel, end_mel = self.pop_chunk_segment(
-                            state
-                        )
+                        segment, is_first, start_mel, end_mel = chunk_segment
                         encoded_slot_ids.add(state.encoder_slot.slot_id)
                         if is_first:
                             first_group.append((state, segment, start_mel, end_mel))
