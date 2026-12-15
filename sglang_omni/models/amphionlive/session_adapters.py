@@ -22,6 +22,12 @@ from sglang_omni.models.amphionlive.fusion import (
     DuplexHeads,
     validate_null_logit_penalty,
 )
+from sglang_omni.models.amphionlive.prefill_fusion import (
+    AmphionLiveUnitRequestData,
+    PendingPrefillFusionPlan,
+    fuse_system_prefix,
+)
+from sglang_omni.models.amphionlive.reply_text import decode_tokens_text
 from sglang_omni.models.amphionlive.spec import (
     FRAME_DURATION_MS,
     MAX_SPEECH_GRACE_FRAMES,
@@ -44,11 +50,7 @@ from sglang_omni.models.amphionlive.thinker_state import (
     DEFAULT_REPLAY_MAX_FRAMES,
     DEFAULT_VOICE_RMS_THRESHOLD,
     AmphionLiveSessionState,
-    AmphionLiveUnitRequestData,
     DeferredOpening,
-    PendingPrefillFusionPlan,
-    decode_tokens_text,
-    fuse_system_prefix,
 )
 from sglang_omni.proto.request import OmniRequest, StagePayload
 from sglang_omni.proto.session import SessionIdentity, TimedChunk

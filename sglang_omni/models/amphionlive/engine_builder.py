@@ -28,6 +28,7 @@ from sglang_omni.models.amphionlive.config import (
     thinker_server_defaults,
 )
 from sglang_omni.models.amphionlive.fusion import DuplexHeads
+from sglang_omni.models.amphionlive.prefill_fusion import AmphionLiveUnitRequestData
 from sglang_omni.models.amphionlive.session_adapters import AmphionLiveThinkerAdapter
 from sglang_omni.models.amphionlive.spec import (
     FRAME_DURATION_MS,
@@ -46,7 +47,6 @@ from sglang_omni.models.amphionlive.thinker import (
 from sglang_omni.models.amphionlive.thinker_state import (
     RECENT_USER_HISTORY_FRAMES,
     AmphionLiveSessionState,
-    AmphionLiveUnitRequestData,
 )
 from sglang_omni.proto.request import OmniRequest, StagePayload
 from sglang_omni.proto.session import SessionIdentity, SessionOperation, TimedChunk

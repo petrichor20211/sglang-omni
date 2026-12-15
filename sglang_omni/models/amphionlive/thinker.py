@@ -31,23 +31,25 @@ from sglang_omni.model_runner.prefill_inputs import (
     attach_omni_prefill_inputs,
 )
 from sglang_omni.models.amphionlive.fusion import DuplexHeads
+from sglang_omni.models.amphionlive.prefill_fusion import (
+    AmphionLiveUnitRequestData,
+    append_fusion_history,
+    extract_unit_request_data,
+    materialize_prefill_fusion_batch,
+    slice_fusion_suffix,
+)
+from sglang_omni.models.amphionlive.reply_text import (
+    ActiveReplyState,
+    advance_reply_text,
+    checked_tool_call,
+    decode_tokens_text,
+)
 from sglang_omni.models.amphionlive.spec import (
     AmphionLiveSpec,
     SessionPromptLayout,
     YieldReadoutMode,
 )
-from sglang_omni.models.amphionlive.thinker_state import (
-    ActiveReplyState,
-    AmphionLiveSessionState,
-    AmphionLiveUnitRequestData,
-    advance_reply_text,
-    append_fusion_history,
-    checked_tool_call,
-    decode_tokens_text,
-    extract_unit_request_data,
-    materialize_prefill_fusion_batch,
-    slice_fusion_suffix,
-)
+from sglang_omni.models.amphionlive.thinker_state import AmphionLiveSessionState
 from sglang_omni.scheduling.sglang_backend.output_processor import SGLangOutputProcessor
 from sglang_omni.scheduling.types import (
     RequestOutput,
