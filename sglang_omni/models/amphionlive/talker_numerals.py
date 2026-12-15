@@ -62,7 +62,7 @@ def english_number_to_words(raw_number: str, *, allow_year: bool) -> str:
         return words
 
 
-def chinese_int_to_words(number: int) -> str:
+def chinese_integer_to_words(number: int) -> str:
     if number < 10000:
         return chinese_group(str(number))
     else:
@@ -103,7 +103,7 @@ def chinese_number_to_words(raw_number: str, following_text: str) -> str:
     ):
         words = chinese_digits(whole)
     else:
-        words = chinese_int_to_words(int(whole))
+        words = chinese_integer_to_words(int(whole))
     if (
         whole == "2"
         and not fraction
@@ -134,9 +134,9 @@ def format_matched_number(
             if minutes == 0:
                 return f"{words}\u70b9"
             elif minutes < 10:
-                return f"{words}\u70b9\u96f6{chinese_int_to_words(minutes)}\u5206"
+                return f"{words}\u70b9\u96f6{chinese_integer_to_words(minutes)}\u5206"
             else:
-                return f"{words}\u70b9{chinese_int_to_words(minutes)}\u5206"
+                return f"{words}\u70b9{chinese_integer_to_words(minutes)}\u5206"
         elif match.group("deg"):
             unit = (
                 "\u6444\u6c0f\u5ea6"
@@ -200,7 +200,7 @@ def format_matched_number(
 def spoken_number_words(text: str, *, source_start: int = 0) -> tuple[str, list[int]]:
     """Convert numbers to spoken words and map each output character to its source end offset."""
     is_chinese = bool(CJK_PATTERN.search(text))
-    output_chars: list[str] = []
+    output_characters: list[str] = []
     source_ends: list[int] = []
     cursor = source_start
     matches = list(NUMBER_PATTERN.finditer(text, source_start))
@@ -222,9 +222,9 @@ def spoken_number_words(text: str, *, source_start: int = 0) -> tuple[str, list[
             continue
         else:
             pass
-        for char_index in range(cursor, match.start()):
-            output_chars.append(text[char_index])
-            source_ends.append(char_index + 1)
+        for character_index in range(cursor, match.start()):
+            output_characters.append(text[character_index])
+            source_ends.append(character_index + 1)
         words = format_matched_number(match, text, is_chinese)
         span_end = match.end()
         next_match = (
@@ -241,17 +241,17 @@ def spoken_number_words(text: str, *, source_start: int = 0) -> tuple[str, list[
             span_end = next_match.end()
         else:
             pass
-        if not is_chinese and output_chars and output_chars[-1].isdigit():
+        if not is_chinese and output_characters and output_characters[-1].isdigit():
             words = f" {words}"
         else:
             pass
-        output_chars.extend(words)
+        output_characters.extend(words)
         source_ends.extend([span_end] * len(words))
         cursor = span_end
-    for char_index in range(cursor, len(text)):
-        output_chars.append(text[char_index])
-        source_ends.append(char_index + 1)
-    return "".join(output_chars), source_ends
+    for character_index in range(cursor, len(text)):
+        output_characters.append(text[character_index])
+        source_ends.append(character_index + 1)
+    return "".join(output_characters), source_ends
 
 
 def stable_text_length(text: str, finished: bool = False) -> int:

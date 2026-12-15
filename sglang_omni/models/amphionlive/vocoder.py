@@ -53,7 +53,7 @@ class SpeechVocoder(DotsTTSStreamingVocoder):
     """Publish audio during long drains and finish every input frame exactly once."""
 
     lead_trim_samples: int
-    output_rate: int
+    output_sample_rate_hz: int
     parked: dict[SessionIdentity, ReplyAudio]
     playout: dict[SessionIdentity, int]
 
@@ -153,7 +153,7 @@ class SpeechVocoder(DotsTTSStreamingVocoder):
         pcm = waveform_to_pcm16_bytes(
             waveform,
             source_sample_rate_hz=DOTS_SAMPLE_RATE_HZ,
-            target_sample_rate_hz=self.output_rate,
+            target_sample_rate_hz=self.output_sample_rate_hz,
         )
         return self.packet(request_id, pcm)
 
@@ -183,7 +183,9 @@ class SpeechVocoder(DotsTTSStreamingVocoder):
             )
         )
         offset = self.session_unit_audio_ms[request_id]
-        duration = len(pcm) * 1000 / (PCM16_BYTES_PER_SAMPLE * self.output_rate)
+        duration = (
+            len(pcm) * 1000 / (PCM16_BYTES_PER_SAMPLE * self.output_sample_rate_hz)
+        )
         self.session_unit_audio_ms[request_id] += duration
         packet = dict(
             frame,
@@ -193,7 +195,7 @@ class SpeechVocoder(DotsTTSStreamingVocoder):
             reply_done_reason=reason,
             talker_speaking=speaking,
             pcm_patches=[pcm] if pcm else [],
-            output_sample_rate_hz=self.output_rate,
+            output_sample_rate_hz=self.output_sample_rate_hz,
             eos=eos,
         )
         if offset:
@@ -278,7 +280,7 @@ def create_speech_vocoder(
         vocoder_class=SpeechVocoder,
     )
     vocoder.lead_trim_samples = round(lead_trim_ms * DOTS_SAMPLE_RATE_HZ / 1000)
-    vocoder.output_rate = output_sample_rate_hz
+    vocoder.output_sample_rate_hz = output_sample_rate_hz
     vocoder.parked = {}
     vocoder.playout = {}
     return vocoder

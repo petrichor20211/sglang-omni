@@ -83,7 +83,7 @@ def create_speech_engine(
     """Reserve one text and one feedback position per acoustic patch."""
     target = resolve_concrete_device(device, gpu_id)
     talker, voices_dir, manifest = resolve_amphionlive_talker_assets(model_path)
-    numbers, _, _ = load_talker_manifest_flags(manifest)
+    should_spell_numbers, _, _ = load_talker_manifest_flags(manifest)
     checkpoint = str(talker)
     codec = load_dots_audio_codec(checkpoint, device=str(target))
     silence = codec.compute_initial_silence_patches(
@@ -101,7 +101,7 @@ def create_speech_engine(
             tokenizer,
             voices,
             silence,
-            use_number_words=numbers,
+            should_spell_numbers=should_spell_numbers,
             default_voice=default_voice,
             eos_threshold=eos_threshold,
             ode_steps=ode_steps,

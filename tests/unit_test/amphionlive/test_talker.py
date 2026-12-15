@@ -87,7 +87,7 @@ def test_invalid_threshold_rejected_before_session_open(params: JsonObject) -> N
         tokenizer,
         voices,
         (),
-        use_number_words=True,
+        should_spell_numbers=True,
         default_voice=DEFAULT_VOICE,
         eos_threshold=0.5,
         ode_steps=10,

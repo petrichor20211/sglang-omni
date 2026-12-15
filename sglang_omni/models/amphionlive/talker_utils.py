@@ -120,14 +120,14 @@ def load_talker_manifest_flags(
         raise ValueError(f"Invalid manifest JSON at {manifest_path}")
     else:
         pass
-    use_number_words = raw_manifest.get("talker_number_words", True)
+    should_spell_numbers = raw_manifest.get("talker_number_words", True)
     speech_delay_frames = raw_manifest.get(
         "speech_delay_frames", DEFAULT_SPEECH_DELAY_FRAMES
     )
     yield_token_text = raw_manifest.get("dots_yield_token", DOTS_YIELD_TOKEN)
-    if not isinstance(use_number_words, bool):
+    if not isinstance(should_spell_numbers, bool):
         raise ValueError(
-            f"Expected bool for talker_number_words, got {use_number_words!r}"
+            f"Expected bool for talker_number_words, got {should_spell_numbers!r}"
         )
     elif isinstance(speech_delay_frames, bool) or not isinstance(
         speech_delay_frames, int
@@ -138,7 +138,7 @@ def load_talker_manifest_flags(
     elif not isinstance(yield_token_text, str):
         raise ValueError(f"Expected str for dots_yield_token, got {yield_token_text!r}")
     else:
-        return use_number_words, speech_delay_frames, yield_token_text
+        return should_spell_numbers, speech_delay_frames, yield_token_text
 
 
 def resolve_amphionlive_talker_assets(
