@@ -26,7 +26,7 @@ from sglang_omni.models.amphionlive.talker_utils import (
 
 
 def write_synthetic_tokenizer(target_dir: Path) -> None:
-    vocab = {
+    token_vocabulary = {
         "<|endoftext|>": 0,
         "<|im_start|>": 1,
         "<|im_end|>": 2,
@@ -36,7 +36,7 @@ def write_synthetic_tokenizer(target_dir: Path) -> None:
         "<|text_cond_end|>": 6,
         "<|audio_gen_start|>": 7,
     }
-    backend = Tokenizer(WordLevel(vocab=vocab, unk_token="<|endoftext|>"))
+    backend = Tokenizer(WordLevel(vocab=token_vocabulary, unk_token="<|endoftext|>"))
     backend.pre_tokenizer = Whitespace()
     PreTrainedTokenizerFast(
         tokenizer_object=backend,
@@ -101,17 +101,17 @@ def build_synthetic_hf_repos(tmp_path: Path) -> tuple[Path, Path, Path]:
     state_dict = heads.state_dict()
     save_safetensors(
         {
-            key.removeprefix("audio_proj."): tensor
-            for key, tensor in state_dict.items()
-            if key.startswith("audio_proj.")
+            weight_name.removeprefix("audio_proj."): tensor
+            for weight_name, tensor in state_dict.items()
+            if weight_name.startswith("audio_proj.")
         },
         str(thinker_dir / "audio_proj.safetensors"),
     )
     save_safetensors(
         {
-            key: tensor
-            for key, tensor in state_dict.items()
-            if not key.startswith("audio_proj.")
+            weight_name: tensor
+            for weight_name, tensor in state_dict.items()
+            if not weight_name.startswith("audio_proj.")
         },
         str(thinker_dir / "heads.safetensors"),
     )

@@ -104,7 +104,7 @@ def make_frame_payload(
 
 
 @pytest.mark.parametrize(
-    ("yaml_filename", "expected_cls", "bundle_name"),
+    ("yaml_filename", "expected_config_class", "bundle_name"),
     [
         ("amphionlive_9b.yaml", AmphionLive9BPipelineConfig, "exported-amphionlive-9b"),
         ("amphionlive_4b.yaml", AmphionLive4BPipelineConfig, "exported-amphionlive-4b"),
@@ -117,7 +117,7 @@ def make_frame_payload(
 )
 def test_pipeline_registry_and_launch_yamls(
     yaml_filename: str,
-    expected_cls: type[AmphionLivePipelineConfig],
+    expected_config_class: type[AmphionLivePipelineConfig],
     bundle_name: str,
 ) -> None:
     assert (
@@ -125,14 +125,14 @@ def test_pipeline_registry_and_launch_yamls(
         is AmphionLivePipelineConfig
     )
     config = ConfigManager.from_file(str(CONFIGS_DIR / yaml_filename)).config
-    assert isinstance(config, expected_cls)
+    assert isinstance(config, expected_config_class)
     assert Path(config.model_path) == Path(bundle_name)
     assert (
         round(sum(float(stage.gpu_memory_fraction or 0) for stage in config.stages), 6)
         <= 0.90
     )
     assert config.output_sample_rate_hz == 48000
-    no_graph = expected_cls(model_path=bundle_name, enable_cuda_graph=False)
+    no_graph = expected_config_class(model_path=bundle_name, enable_cuda_graph=False)
     assert no_graph.stage_factory_kwargs("perception")["enable_cuda_graph"] is False
     assert (
         no_graph.stage_factory_kwargs("thinker")["enable_prefill_cuda_graph"] is False

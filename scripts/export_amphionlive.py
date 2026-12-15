@@ -121,8 +121,8 @@ def resolve_backbone_shards(thinker_dir: Path) -> tuple[list[Path], Path | None]
     """Return the backbone weight shards and their optional index."""
     index_path = thinker_dir / "model.safetensors.index.json"
     if index_path.is_file():
-        index_data = read_json_object(index_path)
-        raw_weight_map = index_data.get("weight_map")
+        shard_index = read_json_object(index_path)
+        raw_weight_map = shard_index.get("weight_map")
         if not isinstance(raw_weight_map, Mapping) or not raw_weight_map:
             raise ValueError(f"Invalid weight_map in {index_path}")
         else:
@@ -130,10 +130,10 @@ def resolve_backbone_shards(thinker_dir: Path) -> tuple[list[Path], Path | None]
                 {str(shard_name) for shard_name in raw_weight_map.values()}
             )
             shard_paths = [thinker_dir / shard_name for shard_name in shard_names]
-            missing = [path for path in shard_paths if not path.is_file()]
-            if missing:
+            missing_shard_paths = [path for path in shard_paths if not path.is_file()]
+            if missing_shard_paths:
                 raise FileNotFoundError(
-                    f"Missing backbone shards referenced by {index_path}: {missing}"
+                    f"Missing backbone shards referenced by {index_path}: {missing_shard_paths}"
                 )
             else:
                 return shard_paths, index_path
@@ -234,7 +234,7 @@ def merge_duplex_heads(
     else:
         pass
 
-    inferred: dict[str, JsonValue] = {
+    inferred_head_settings: dict[str, JsonValue] = {
         "encoder_dim": encoder_dimension,
         "fusion_dim": fusion_dimension,
         "fusion_window_frames": fusion_window_frames,
@@ -242,7 +242,7 @@ def merge_duplex_heads(
         "yield_audio_config": yield_audio_config,
         "yield_audio_banded": yield_audio_banded,
     }
-    return merged, inferred
+    return merged, inferred_head_settings
 
 
 def resolve_special_token_ids(thinker_dir: Path) -> dict[str, int]:
@@ -380,10 +380,10 @@ def export_hf_bundle(
     else:
         pass
     hidden_size = int(backbone_config["hidden_size"])
-    vocab_size = int(backbone_config["vocab_size"])
+    vocabulary_size = int(backbone_config["vocab_size"])
 
     shard_paths, index_path = resolve_backbone_shards(thinker_dir)
-    merged_heads, inferred_heads = merge_duplex_heads(thinker_dir)
+    merged_heads, inferred_head_settings = merge_duplex_heads(thinker_dir)
     token_ids = resolve_special_token_ids(thinker_dir)
 
     raw_expected_sha = duplex_config.get("frontend_contract_sha256")
@@ -444,13 +444,13 @@ def export_hf_bundle(
         "source_encoder": encoder_source,
         "model_type": str(model_type),
         "hidden_size": hidden_size,
-        "vocab_size": vocab_size,
+        "vocab_size": vocabulary_size,
         **token_ids,
         "speech_delay_frames": speech_delay_frames,
         "user_frame_lag": DEFAULT_USER_FRAME_LAG,
         "encoder_prime_frames": DEFAULT_ENCODER_PRIME_FRAMES,
         "att_context_size": list(DEFAULT_ATT_CONTEXT_SIZE),
-        **inferred_heads,
+        **inferred_head_settings,
         "fused_call_after_reply": fused_call_after_reply,
         "header_frames": header_frames,
         "talker_number_words": talker_number_words,
@@ -526,10 +526,11 @@ def verify_export_directory(export_dir: Path) -> dict[str, JsonValue]:
     else:
         pass
     prefix_ids = tokenizer.encode(TTS_INTERLEAVE_PREFIX, add_special_tokens=False)
-    end_id = vocabulary.get(TEXT_COND_END_TOKEN, -1)
-    control_id = vocabulary.get(AUDIO_GEN_START_TOKEN, -1)
+    text_end_token_id = vocabulary.get(TEXT_COND_END_TOKEN, -1)
+    audio_start_token_id = vocabulary.get(AUDIO_GEN_START_TOKEN, -1)
     if not prefix_ids or not all(
-        0 <= token_id < embedding_rows for token_id in (*prefix_ids, end_id, control_id)
+        0 <= token_id < embedding_rows
+        for token_id in (*prefix_ids, text_end_token_id, audio_start_token_id)
     ):
         raise ValueError("Invalid Talker prefix, text end or audio start token IDs")
     else:
@@ -537,10 +538,10 @@ def verify_export_directory(export_dir: Path) -> dict[str, JsonValue]:
     _, _, yield_token = load_talker_manifest_flags(export_dir / "amphionlive.json")
     # note (yutong): Yield is a tokenizer-only marker, never an embedding lookup.
     tokenizer.add_tokens([yield_token], special_tokens=True)
-    yield_id = tokenizer.convert_tokens_to_ids(yield_token)
-    if yield_id != embedding_rows:
+    yield_token_id = tokenizer.convert_tokens_to_ids(yield_token)
+    if yield_token_id != embedding_rows:
         raise ValueError(
-            f"Expected Talker yield marker at {embedding_rows}, got {yield_id}"
+            f"Expected Talker yield marker at {embedding_rows}, got {yield_token_id}"
         )
     else:
         pass
@@ -587,9 +588,9 @@ def verify_export_directory(export_dir: Path) -> dict[str, JsonValue]:
         "talker_ready": True,
         "talker_embedding_rows": embedding_rows,
         "talker_prefix_ids": prefix_ids,
-        "talker_text_end_id": end_id,
-        "talker_control_id": control_id,
-        "talker_yield_id": yield_id,
+        "talker_text_end_id": text_end_token_id,
+        "talker_control_id": audio_start_token_id,
+        "talker_yield_id": yield_token_id,
         "encoder_ready": True,
         "voice_wav_count": voice_count,
     }

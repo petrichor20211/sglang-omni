@@ -71,7 +71,7 @@ def test_lead_silence_trimmer_budget_and_preroll() -> None:
 
 
 @pytest.mark.parametrize(
-    "params",
+    "session_parameters",
     [
         {"decode": {"eos_threshold": -0.01}},
         {"eos_threshold": 1.01},
@@ -79,7 +79,9 @@ def test_lead_silence_trimmer_budget_and_preroll() -> None:
         {"decode": "invalid"},
     ],
 )
-def test_invalid_threshold_rejected_before_session_open(params: JsonObject) -> None:
+def test_invalid_threshold_rejected_before_session_open(
+    session_parameters: JsonObject,
+) -> None:
     tokenizer = Mock()
     tokenizer.get_vocab.return_value = {
         TEXT_COND_END_TOKEN: 1,
@@ -97,5 +99,7 @@ def test_invalid_threshold_rejected_before_session_open(params: JsonObject) -> N
         ode_steps=10,
     )
     with pytest.raises(ValueError, match="eos_threshold|decode"):
-        adapter.open(SessionIdentity("invalid"), OmniRequest(None, params=params))
+        adapter.open(
+            SessionIdentity("invalid"), OmniRequest(None, params=session_parameters)
+        )
     voices.get_speaker_embedding.assert_not_called()
