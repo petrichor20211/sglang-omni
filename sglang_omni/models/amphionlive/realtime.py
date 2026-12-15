@@ -22,6 +22,7 @@ from sglang_omni.models.amphionlive.frame_payloads import (
     AMPHIONLIVE_INSERT_FORMAT,
     FRAME_DURATION_MS,
     INPUT_SAMPLE_RATE_HZ,
+    PCM16_AMPLITUDE_SCALE,
     PCM16_BYTES_PER_SAMPLE,
 )
 from sglang_omni.models.amphionlive.realtime_events import AmphionLiveOutputConverter
@@ -90,7 +91,7 @@ def decode_reference_wav_to_pcm16(
     *,
     target_sample_rate_hz: int = INPUT_SAMPLE_RATE_HZ,
 ) -> bytes:
-    """Decode validated PCM16 WAV bytes into 16 kHz mono little-endian PCM16 bytes."""
+    """Decode a PCM16 WAV to mono little-endian PCM16 at the target sample rate."""
     with wave.open(io.BytesIO(wav_bytes), "rb") as reader:
         sample_rate_hz = reader.getframerate()
         channel_count = reader.getnchannels()
@@ -103,7 +104,9 @@ def decode_reference_wav_to_pcm16(
         )
     else:
         pass
-    samples = np.frombuffer(raw_pcm, dtype="<i2").astype(np.float32) / 32768.0
+    samples = (
+        np.frombuffer(raw_pcm, dtype="<i2").astype(np.float32) / PCM16_AMPLITUDE_SCALE
+    )
     if channel_count > 1:
         samples = samples.reshape(-1, channel_count).mean(axis=1)
     else:
@@ -144,7 +147,7 @@ def build_session_request(
         "instructions": session_config.get("instructions"),
         "voice": "clone" if voice_sample_pcm16 is not None else selected_voice,
         "voice_sample_pcm16": voice_sample_pcm16,
-        "decode": pipeline_config.decode.to_override_dict(),
+        "decode": pipeline_config.decode.model_dump(mode="json", exclude_none=True),
         "idle_pause": pipeline_config.idle_pause,
     }
     return OmniRequest(inputs=None, params=session_parameters)

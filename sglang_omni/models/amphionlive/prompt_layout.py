@@ -15,7 +15,6 @@ from sglang_omni.models.amphionlive.prompt_profiles import (
     DEFAULT_CHINESE_SYSTEM_PROMPTS,
     DEFAULT_V5_1_DELEGATION_PROMPTS,
     DELEGATION_PROMPTS_V5_1_FILENAME,
-    SUPPORTED_PROMPT_LANGUAGES,
     V5_1_CONTRACT_SHA256,
     PromptLanguage,
     PromptProfile,
@@ -26,7 +25,6 @@ from sglang_omni.models.amphionlive.spec import AmphionLiveSpec
 MAX_SESSION_INSTRUCTION_CHARACTERS = 12000
 
 SessionMode = Literal["qa", "delegation"]
-SUPPORTED_SESSION_MODES: tuple[SessionMode, ...] = ("qa", "delegation")
 
 
 class TokenEncoding(Protocol):
@@ -169,13 +167,6 @@ class SessionPromptLayout:
         language: PromptLanguage = "en",
         instructions: str = "",
     ) -> str:
-        if language not in SUPPORTED_PROMPT_LANGUAGES:
-            raise ValueError(
-                f"prompt_language must be one of {SUPPORTED_PROMPT_LANGUAGES}"
-            )
-        else:
-            pass
-
         if mode == "qa":
             base_text = self.contract.qa_system_prompt
         elif instructions:

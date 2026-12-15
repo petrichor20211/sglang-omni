@@ -8,9 +8,10 @@ from collections.abc import Mapping
 from copy import copy
 
 import torch
+from pydantic import BaseModel
 from transformers import PreTrainedTokenizerBase
 
-from sglang_omni.models.amphionlive.config import DEFAULT_COALESCE_MS
+from sglang_omni.models.amphionlive.config import DEFAULT_MODE, DEFAULT_PROMPT_LANGUAGE
 from sglang_omni.models.amphionlive.frame_payloads import (
     FRAME_DURATION_MS,
     MAX_SPEECH_GRACE_FRAMES,
@@ -27,14 +28,10 @@ from sglang_omni.models.amphionlive.json_fields import (
 )
 from sglang_omni.models.amphionlive.prefill_fusion import AmphionLiveUnitRequestData
 from sglang_omni.models.amphionlive.prompt_layout import (
-    SUPPORTED_SESSION_MODES,
     SessionMode,
     SessionPromptLayout,
 )
-from sglang_omni.models.amphionlive.prompt_profiles import (
-    SUPPORTED_PROMPT_LANGUAGES,
-    PromptLanguage,
-)
+from sglang_omni.models.amphionlive.prompt_profiles import PromptLanguage
 from sglang_omni.models.amphionlive.session_requests import (
     FrameCheckpoint,
     SessionRequestsMixin,
@@ -69,30 +66,9 @@ def seconds_to_frame_count(duration_seconds: float) -> int:
         )
 
 
-def parse_session_mode(raw_mode: JsonValue) -> SessionMode:
-    if raw_mode is None:
-        return "qa"
-    elif raw_mode == "qa":
-        return "qa"
-    elif raw_mode == "delegation":
-        return "delegation"
-    else:
-        raise ValueError(
-            f"mode must be one of {SUPPORTED_SESSION_MODES}, got {raw_mode!r}"
-        )
-
-
-def parse_prompt_language(raw_language: JsonValue) -> PromptLanguage:
-    if raw_language is None:
-        return "en"
-    elif raw_language == "en":
-        return "en"
-    elif raw_language == "zh":
-        return "zh"
-    else:
-        raise ValueError(
-            f"prompt_language must be one of {SUPPORTED_PROMPT_LANGUAGES}, got {raw_language!r}"
-        )
+class SessionPromptOptions(BaseModel):
+    mode: SessionMode | None = None
+    prompt_language: PromptLanguage | None = None
 
 
 class AmphionLiveThinkerAdapter(
@@ -110,7 +86,7 @@ class AmphionLiveThinkerAdapter(
         tokenizer: PreTrainedTokenizerBase,
         context_length: int,
         default_idle_pause: bool,
-        prefill_coalesce_wait_ms: float = DEFAULT_COALESCE_MS,
+        prefill_coalesce_wait_ms: float,
     ) -> None:
         self.model: AmphionLiveBackboneModel = model
         self.heads: DuplexHeads = heads
@@ -153,8 +129,9 @@ class AmphionLiveThinkerAdapter(
         session_parameters: Mapping[str, JsonValue] = (
             request.params if isinstance(request.params, Mapping) else {}
         )
-        mode = parse_session_mode(session_parameters.get("mode"))
-        language = parse_prompt_language(session_parameters.get("prompt_language"))
+        prompt_options = SessionPromptOptions.model_validate(session_parameters)
+        mode = prompt_options.mode or DEFAULT_MODE
+        language = prompt_options.prompt_language or DEFAULT_PROMPT_LANGUAGE
         raw_system_ids = session_parameters.get("system_ids")
         if raw_system_ids is not None:
             if not isinstance(raw_system_ids, list) or not all(
