@@ -13,7 +13,6 @@ from unittest.mock import Mock
 
 import numpy as np
 import pytest
-from pydantic import JsonValue
 
 from sglang_omni.config.manager import ConfigManager
 from sglang_omni.models.amphionlive.config import (
@@ -28,6 +27,8 @@ from sglang_omni.models.amphionlive.frame_payloads import (
     FRAME_SAMPLES,
     OUTPUT_SAMPLE_RATE_HZ,
     PCM16_BYTES_PER_SAMPLE,
+    ReplyDoneReason,
+    TalkerStepPayload,
 )
 from sglang_omni.models.amphionlive.perception_audio import (
     LISTENING_RMS_THRESHOLD,
@@ -77,11 +78,12 @@ def make_frame_payload(
     *,
     reply_started: bool = False,
     reply_finished: bool = False,
-    reply_done_reason: str | None = None,
+    reply_done_reason: ReplyDoneReason | None = None,
     yield_fired: bool = False,
-) -> dict[str, JsonValue | list[bytes]]:
+) -> TalkerStepPayload:
     return {
         "frame_index": frame_index,
+        "source_seq": frame_index,
         "talker_speaking": not reply_finished,
         "reply_id": 1,
         "reply_started": reply_started,
@@ -185,7 +187,7 @@ async def test_realtime_reference_audio_and_packaged_voices(tmp_path: Path) -> N
     ],
 )
 def test_output_converter_contract(
-    raw_reason: str,
+    raw_reason: ReplyDoneReason,
     yield_fired: bool,
     expected_status: Literal["completed", "incomplete"],
     expected_reason: Literal["stop", "max_output_tokens"],
