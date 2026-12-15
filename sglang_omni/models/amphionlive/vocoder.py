@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from typing import TypedDict
 
 import torch
 
@@ -47,6 +48,11 @@ class ReplyAudio(DotsStreamState):
     text: str = ""
     preroll: bool = False
     reason: ReplyDoneReason | None = None
+
+
+class SpeechStreamMetadata(TypedDict):
+    preroll: bool
+    reason: ReplyDoneReason | None
 
 
 class SpeechVocoder(DotsTTSStreamingVocoder):
@@ -121,7 +127,7 @@ class SpeechVocoder(DotsTTSStreamingVocoder):
         self,
         request_id: str,
         state: ReplyAudio,
-        source: StagePayload | Mapping[str, object],
+        source: StagePayload | SpeechStreamMetadata,
         *,
         origin: str,
     ) -> None:
@@ -279,6 +285,7 @@ def create_speech_vocoder(
         stream_slots=max_open_sessions,
         vocoder_class=SpeechVocoder,
     )
+    assert isinstance(vocoder, SpeechVocoder)
     vocoder.lead_trim_samples = round(lead_trim_ms * DOTS_SAMPLE_RATE_HZ / 1000)
     vocoder.output_sample_rate_hz = output_sample_rate_hz
     vocoder.parked = {}

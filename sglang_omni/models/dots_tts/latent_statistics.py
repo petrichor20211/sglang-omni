@@ -36,6 +36,8 @@ def load_latent_statistics(path: Path) -> tuple[torch.Tensor, torch.Tensor]:
 
 class LatentNormalizer:
     def __init__(self, path: Path) -> None:
+        self.mean: torch.Tensor
+        self.variance: torch.Tensor
         self.mean, self.variance = load_latent_statistics(path)
         self.statistics_by_device: dict[
             torch.device, tuple[torch.Tensor, torch.Tensor]

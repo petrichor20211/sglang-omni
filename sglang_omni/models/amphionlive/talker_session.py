@@ -69,21 +69,21 @@ class SpeechAdapter(ARSessionAdapter):
         eos_threshold: float,
         ode_steps: int,
     ) -> None:
-        self.runner = runner
-        self.tokenizer = tokenizer
-        self.voices = voices
-        self.silence = silence
-        self.should_spell_numbers = should_spell_numbers
-        self.default_voice = default_voice
-        self.eos_threshold = eos_threshold
-        self.ode_steps = ode_steps
+        self.runner: SpeechRunner = runner
+        self.tokenizer: PreTrainedTokenizerBase = tokenizer
+        self.voices: AmphionLiveVoiceCache = voices
+        self.silence: tuple[torch.Tensor, ...] = silence
+        self.should_spell_numbers: bool = should_spell_numbers
+        self.default_voice: str = default_voice
+        self.eos_threshold: float = eos_threshold
+        self.ode_steps: int = ode_steps
         self.sessions: dict[SessionIdentity, SpeechSession] = {}
-        self.prefix_token_ids = tokenizer.encode(
+        self.prefix_token_ids: list[int] = tokenizer.encode(
             TTS_INTERLEAVE_PREFIX, add_special_tokens=False
         )
         token_vocabulary = tokenizer.get_vocab()
-        self.text_end_token_id = token_vocabulary[TEXT_COND_END_TOKEN]
-        self.control_token_id = token_vocabulary[AUDIO_GEN_START_TOKEN]
+        self.text_end_token_id: int = token_vocabulary[TEXT_COND_END_TOKEN]
+        self.control_token_id: int = token_vocabulary[AUDIO_GEN_START_TOKEN]
 
     def open(self, session_identity: SessionIdentity, request: OmniRequest) -> None:
         session_parameters = request.params

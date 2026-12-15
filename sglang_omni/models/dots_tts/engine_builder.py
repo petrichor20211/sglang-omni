@@ -81,9 +81,7 @@ def configure_optimized_kernels() -> None:
 
 
 class DotsTTSSessionAdapterFactory(Protocol):
-    def __call__(
-        self, model: DotsTTSSGLangModel, model_runner: DotsTTSModelRunner
-    ) -> ARSessionAdapter: ...
+    def __call__(self, model_runner: DotsTTSModelRunner) -> ARSessionAdapter: ...
 
 
 class DotsRequestBuilder(Protocol):
@@ -137,9 +135,11 @@ class DotsTTSEngineBuilder(TtsEngineBuilder[DotsTTSSGLangRequestData]):
             raise ValueError("dit_patch_capacity requires a streaming session")
         else:
             pass
-        self.dit_patch_capacity = dit_patch_capacity
-        self.enable_streaming_session = enable_streaming_session
-        self.session_adapter_factory = session_adapter_factory
+        self.dit_patch_capacity: int | None = dit_patch_capacity
+        self.enable_streaming_session: bool = enable_streaming_session
+        self.session_adapter_factory: DotsTTSSessionAdapterFactory | None = (
+            session_adapter_factory
+        )
         self.is_acoustic_tail_prepared: bool = False
         self.model: DotsTTSSGLangModel | None = None
         self.model_runner: DotsTTSModelRunner | None = None
@@ -339,9 +339,7 @@ class DotsTTSEngineBuilder(TtsEngineBuilder[DotsTTSSGLangRequestData]):
     ]:
         if self.session_adapter_factory is not None:
             assert self.model_runner is not None
-            self.session_adapter = self.session_adapter_factory(
-                model, self.model_runner
-            )
+            self.session_adapter = self.session_adapter_factory(self.model_runner)
             return None, None
         else:
             pass

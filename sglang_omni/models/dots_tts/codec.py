@@ -412,9 +412,9 @@ class DotsReferenceEncoder:
             max_batch_wait_ms=max_batch_wait_ms,
             batch_worker_name="dots-ref-encode-batch",
         )
-        self.speaker_cache = StageOutputCache[torch.Tensor](
-            max_size=SPEAKER_CACHE_CAPACITY
-        )
+        self.speaker_cache: StageOutputCache[torch.Tensor] = StageOutputCache[
+            torch.Tensor
+        ](max_size=SPEAKER_CACHE_CAPACITY)
         backend = "coalesced batch" if self.service.batching_enabled else "per-request"
         logger.info(
             f"dots.tts reference encode backend: {backend} (max_batch_size={max_batch_size}, "

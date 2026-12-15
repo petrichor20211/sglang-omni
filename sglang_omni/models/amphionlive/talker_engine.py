@@ -23,8 +23,8 @@ from sglang_omni.models.dots_tts.engine_builder import (
     DotsSchedulerExtras,
     DotsTTSEngineBuilder,
 )
+from sglang_omni.models.dots_tts.model_runner import DotsTTSModelRunner
 from sglang_omni.models.dots_tts.request_builders import build_stream_output
-from sglang_omni.models.dots_tts.sglang_model import DotsTTSSGLangModel
 from sglang_omni.scheduling.omni_scheduler import OmniScheduler
 from sglang_omni.scheduling.sglang_backend.output_processor import SGLangOutputProcessor
 from sglang_omni.scheduling.step_scheduler import ShutdownCallback
@@ -90,13 +90,12 @@ def create_speech_engine(
     )
     tokenizer = AutoTokenizer.from_pretrained(checkpoint, local_files_only=True)
 
-    def create_adapter(
-        model: DotsTTSSGLangModel, runner: SpeechRunner
-    ) -> SpeechAdapter:
+    def create_adapter(model_runner: DotsTTSModelRunner) -> SpeechAdapter:
+        assert isinstance(model_runner, SpeechRunner)
         encoder = DotsReferenceEncoder(codec, model_id=checkpoint)
         voices = AmphionLiveVoiceCache(encoder, voices_dir=voices_dir)
         return SpeechAdapter(
-            runner,
+            model_runner,
             tokenizer,
             voices,
             silence,

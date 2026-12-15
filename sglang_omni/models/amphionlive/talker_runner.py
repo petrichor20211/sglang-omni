@@ -66,7 +66,7 @@ class SpeechInbox(Queue[IncomingMessage]):
 
     def __init__(self, active: dict[str, SpeechRequest]) -> None:
         super().__init__()
-        self.active = active
+        self.active: dict[str, SpeechRequest] = active
 
     def put(
         self, message: IncomingMessage, block: bool = True, timeout: float | None = None
