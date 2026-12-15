@@ -83,7 +83,7 @@ NATIVE_TERMINAL_CUT: tuple[ResponseStatus, str] = ("incomplete", "max_output_tok
 def native_terminal_for_reason(
     raw_reason: ReplyDoneReason | None,
 ) -> tuple[ResponseStatus, str]:
-    """Map an AmphionLive internal reply done reason to a native realtime terminal."""
+    """Map a reply end reason to a realtime status and stop reason."""
     if raw_reason in ("cut", "next_reply", "yield", "max_patches", "eos_drain_timeout"):
         return NATIVE_TERMINAL_CUT
     else:

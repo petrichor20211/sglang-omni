@@ -80,7 +80,7 @@ def resolve_source_dir(
     *,
     ignore_patterns: list[str] | None = None,
 ) -> Path:
-    """Resolve a local directory path or download a published Hugging Face repo snapshot."""
+    """Resolve a local checkpoint directory or download a Hugging Face snapshot."""
     candidate = Path(source).expanduser()
     if candidate.is_dir():
         return candidate.resolve()
@@ -108,7 +108,7 @@ def link_or_copy(source: Path, destination: Path, *, copy_assets: bool) -> None:
 
 
 def resolve_backbone_shards(thinker_dir: Path) -> tuple[list[Path], Path | None]:
-    """Return backbone safetensors shards and optional shard index from a published HF repo."""
+    """Return the backbone weight shards and their optional index."""
     index_path = thinker_dir / "model.safetensors.index.json"
     if index_path.is_file():
         index_data = read_json_object(index_path)
@@ -140,7 +140,7 @@ def resolve_backbone_shards(thinker_dir: Path) -> tuple[list[Path], Path | None]
 def merge_duplex_heads(
     thinker_dir: Path,
 ) -> tuple[dict[str, torch.Tensor], dict[str, JsonValue]]:
-    """Merge published heads.safetensors + audio_proj.safetensors and infer head architecture."""
+    """Merge the head and audio projection weights and infer the head architecture."""
     heads_path = thinker_dir / "heads.safetensors"
     audio_proj_path = thinker_dir / "audio_proj.safetensors"
     for required_path in (heads_path, audio_proj_path):
@@ -318,7 +318,7 @@ def export_hf_bundle(
     voices_dir: Path | None = None,
     copy_assets: bool = False,
 ) -> Path:
-    """Assemble an AmphionLive-1.0 serving bundle from published HF repos."""
+    """Assemble a serving bundle from published AmphionLive checkpoints."""
     thinker_dir = resolve_source_dir(thinker_source)
     talker_dir = resolve_source_dir(talker_source)
     encoder_dir = resolve_source_dir(

@@ -229,7 +229,7 @@ class AmphionLiveThinkerAdapter(ARSessionAdapter):
         self.sync_coalesce_target()
 
     def sync_coalesce_target(self) -> None:
-        """Set prefill_coalesce_requests to active non-paused sessions (0 at N<=1)."""
+        """Coalesce prefills only when multiple sessions are active."""
         if self.scheduler is None or self.prefill_coalesce_wait_ms <= 0.0:
             return
         else:

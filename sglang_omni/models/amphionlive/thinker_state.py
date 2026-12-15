@@ -422,7 +422,7 @@ class AmphionLiveSessionState:
         consumed: bool,
         user_run: int,
     ) -> tuple[bool, float]:
-        """Windowed yield score and speech-confirmation gate matching deferred_listening.py."""
+        """Return the speech-gated yield decision and its window score."""
         window_size = max(1, int(self.decode_preset.yield_window))
         if not consumed and speaking:
             self.recent_yield_probs = (self.recent_yield_probs + [float(yield_prob)])[

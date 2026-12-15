@@ -79,7 +79,7 @@ def build_prefill_token_buckets(max_open_sessions: int) -> list[int]:
 
 
 def build_hybrid_decode_cuda_graph_bs(max_batch_size: int) -> list[int]:
-    """Build DECODE CUDA graph batch-size buckets covering max_batch_size."""
+    """Build decode graph buckets up to the maximum batch size."""
     target_cap = max(1, int(max_batch_size))
     candidates = (1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 128)
     return capped_buckets(candidates, target_cap)
