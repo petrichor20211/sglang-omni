@@ -5,76 +5,29 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Mapping
-from dataclasses import dataclass
 from pathlib import Path
 
-from sglang_omni.models.amphionlive.json_fields import (
-    JsonObject,
-    normalize_json_object,
-    optional_str,
-    require_str,
-)
+from pydantic import BaseModel, JsonValue
+
+from sglang_omni.models.amphionlive.json_fields import JsonObject
 
 
-@dataclass(frozen=True, kw_only=True)
-class ToolSchemaSpec:
+class ToolSchemaSpec(BaseModel, frozen=True):
     """Single function tool definition rendered into the chat template."""
 
     name: str
     description: str
-    parameters: JsonObject
-
-    def to_function_schema(self) -> JsonObject:
-        return {
-            "name": self.name,
-            "description": self.description,
-            "parameters": self.parameters,
-        }
-
-    def to_chat_tool(self) -> JsonObject:
-        return {
-            "type": "function",
-            "function": self.to_function_schema(),
-        }
-
-    @classmethod
-    def from_mapping(cls, raw_mapping: Mapping[str, object]) -> ToolSchemaSpec:
-        return cls(
-            name=require_str(raw_mapping, "name"),
-            description=require_str(raw_mapping, "description"),
-            parameters=normalize_json_object(
-                raw_mapping.get("parameters"), field_name="parameters"
-            ),
-        )
+    parameters: dict[str, JsonValue]
 
 
-@dataclass(frozen=True, kw_only=True)
-class DelegateToolOverride:
+class DelegateToolOverride(BaseModel, frozen=True):
     """Context-time override for the delegate tool description and required fields."""
 
     description: str
     required: tuple[str, ...]
 
-    @classmethod
-    def from_mapping(cls, raw_mapping: Mapping[str, object]) -> DelegateToolOverride:
-        raw_required = raw_mapping.get("required")
-        if not isinstance(raw_required, list) or not all(
-            isinstance(field_name, str) for field_name in raw_required
-        ):
-            raise ValueError(
-                "delegate_tool_override.required must be a list of strings"
-            )
-        else:
-            pass
-        return cls(
-            description=require_str(raw_mapping, "description"),
-            required=tuple(raw_required),
-        )
 
-
-@dataclass(frozen=True, kw_only=True)
-class FrontendContract:
+class FrontendContract(BaseModel, frozen=True):
     """Verified training frontend contract loaded from frontend_contract.json."""
 
     protocol: str
@@ -91,17 +44,13 @@ class FrontendContract:
         override = self.delegate_tool_override if for_context else None
         rendered_tools: list[JsonObject] = []
         for schema in self.tool_schemas:
+            function = schema.model_dump()
             if override is not None and schema.name == "delegate":
-                updated_parameters: JsonObject = dict(schema.parameters)
-                updated_parameters["required"] = list(override.required)
-                overridden_schema = ToolSchemaSpec(
-                    name=schema.name,
-                    description=override.description,
-                    parameters=updated_parameters,
-                )
-                rendered_tools.append(overridden_schema.to_chat_tool())
+                function["description"] = override.description
+                function["parameters"]["required"] = list(override.required)
             else:
-                rendered_tools.append(schema.to_chat_tool())
+                pass
+            rendered_tools.append({"type": "function", "function": function})
         return rendered_tools
 
     @classmethod
@@ -112,68 +61,23 @@ class FrontendContract:
         expected_sha256: str | None = None,
     ) -> FrontendContract:
         resolved_path = Path(contract_path)
-        if not resolved_path.is_file():
-            raise FileNotFoundError(f"Frontend contract not found at {resolved_path}")
-        else:
-            pass
         raw_contract = json.loads(resolved_path.read_text(encoding="utf-8"))
         if not isinstance(raw_contract, dict):
             raise ValueError(f"Expected JSON object in {resolved_path}")
         else:
             pass
 
-        raw_schemas = raw_contract.get("tool_schemas")
-        if not isinstance(raw_schemas, list) or not all(
-            isinstance(schema, Mapping) for schema in raw_schemas
-        ):
-            raise ValueError(f"{resolved_path}: tool_schemas must be a list of objects")
+        if raw_contract.get("protocol") is None:
+            raw_contract["protocol"] = "duplex_v5"
         else:
-            tool_schemas = tuple(
-                ToolSchemaSpec.from_mapping(schema) for schema in raw_schemas
+            pass
+        if raw_contract.get("qa_unified_system_prompt") is None:
+            raw_contract["qa_unified_system_prompt"] = raw_contract.get(
+                "qa_system_prompt"
             )
-
-        raw_override = raw_contract.get("delegate_tool_override")
-        if raw_override is None:
-            delegate_override: DelegateToolOverride | None = None
-        elif isinstance(raw_override, Mapping):
-            delegate_override = DelegateToolOverride.from_mapping(raw_override)
         else:
-            raise ValueError(
-                f"{resolved_path}: delegate_tool_override must be an object or null"
-            )
-
-        raw_rewrites = raw_contract.get("tool_text_rewrites", [])
-        if not isinstance(raw_rewrites, list):
-            raise ValueError(f"{resolved_path}: tool_text_rewrites must be a list")
-        else:
-            rewrites: list[tuple[str, str]] = []
-            for pair in raw_rewrites:
-                if (
-                    not isinstance(pair, list)
-                    or len(pair) != 2
-                    or not isinstance(pair[0], str)
-                    or not isinstance(pair[1], str)
-                ):
-                    raise ValueError(
-                        f"{resolved_path}: tool_text_rewrites entries must be [old, new] strings"
-                    )
-                else:
-                    rewrites.append((pair[0], pair[1]))
-
-        qa_system_prompt = require_str(raw_contract, "qa_system_prompt")
-        contract = cls(
-            protocol=optional_str(raw_contract, "protocol", "duplex_v5"),
-            system_prompt=require_str(raw_contract, "system_prompt"),
-            qa_system_prompt=qa_system_prompt,
-            qa_unified_system_prompt=optional_str(
-                raw_contract, "qa_unified_system_prompt", qa_system_prompt
-            ),
-            tool_schemas=tool_schemas,
-            sha256=require_str(raw_contract, "sha256"),
-            qa_sha256=require_str(raw_contract, "qa_sha256"),
-            delegate_tool_override=delegate_override,
-            tool_text_rewrites=tuple(rewrites),
-        )
+            pass
+        contract = cls.model_validate(raw_contract)
         serialized_tools = json.dumps(
             contract.frontend_tools(for_context=False),
             separators=(",", ":"),
