@@ -71,7 +71,6 @@ class AmphionLiveSessionState:
     answered: bool = True
     recent_yield_probabilities: list[float] = field(default_factory=list)
     yield_pending: bool = False
-    yields_held: int = 0
     last_confirmed_speech: tuple[int, int] | None = None
     force_voice_blocks: int = 0
     force_speech_run: int = 0
@@ -87,7 +86,6 @@ class AmphionLiveSessionState:
     is_idle_paused: bool = False
     quiet_frames_since_reply: int = 0
     talker_speaking: bool = False
-    talker_speaking_reply_id: int | None = None
     yielded_reply_ids: set[int] = field(default_factory=set)
 
     def update_talker_speaking(
@@ -107,7 +105,6 @@ class AmphionLiveSessionState:
         else:
             pass
         self.talker_speaking = speaking
-        self.talker_speaking_reply_id = reply_id
         if (
             not self.talker_speaking
             and self.active_reply is not None
@@ -357,7 +354,6 @@ class AmphionLiveSessionState:
                     fires = True
                     self.yield_pending = False
                 else:
-                    self.yields_held += int(fires)
                     fires = False
                     self.yield_pending = user_run > 0
             else:

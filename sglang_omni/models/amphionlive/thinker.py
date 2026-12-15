@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import time
-from collections import Counter
 
 import torch
 from sglang.srt.layers.logits_processor import LogitsProcessorOutput
@@ -100,8 +99,6 @@ class AmphionLiveThinkerRunner(ThinkerInputsMixin, ThinkerPhasesMixin, ModelRunn
         self.fusion_history_frames: int = max(0, spec.fusion_window_frames - 1)
         self.forward_start_seconds: float = 0.0
         self.last_prefill_input_embeddings: torch.Tensor | None = None
-        self.hybrid_single_token_graph_hits: int = 0
-        self.hybrid_graph_misses: Counter[str] = Counter()
 
     def backbone_model(self) -> AmphionLiveBackboneModel:
         model = self.model

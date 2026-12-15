@@ -59,7 +59,6 @@ class AmphionLiveUnitRequestData(SGLangARRequestData):
     next_decode_input_token_id: int = 0
     force_start: bool = False
     is_unit_done: bool = False
-    final_frame_token_id: int = 0
     tool_call_tokens: list[int] = field(default_factory=list)
     tool_call_error: str | None = None
     reply_id: int | None = None

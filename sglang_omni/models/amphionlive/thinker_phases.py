@@ -60,7 +60,6 @@ class ThinkerPhasesMixin:
                 )
                 state.active_reply = None
                 state.talker_speaking = False
-                state.talker_speaking_reply_id = None
             else:
                 pass
         else:
@@ -72,7 +71,6 @@ class ThinkerPhasesMixin:
             state.previous_token_id = final_token_id
         state.yield_consumed = unit_data.yield_fired
         state.frame_index += 1
-        unit_data.final_frame_token_id = final_token_id
         unit_data.is_unit_done = True
 
     def open_new_reply(

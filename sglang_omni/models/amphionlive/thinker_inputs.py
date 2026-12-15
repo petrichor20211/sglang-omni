@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import time
-from collections import Counter
 from dataclasses import dataclass, replace
 
 import torch
@@ -48,8 +47,6 @@ class ThinkerInputsMixin:
     header_graph: HeaderFusionGraph | None
     header_tail: list[int]
     heads: DuplexHeads
-    hybrid_graph_misses: Counter[str]
-    hybrid_single_token_graph_hits: int
     last_prefill_input_embeddings: torch.Tensor | None
     spec: AmphionLiveSpec
     tp_worker: ModelWorker
@@ -117,54 +114,52 @@ class ThinkerInputsMixin:
         self.last_prefill_input_embeddings = None
         self.backbone_model().set_decode_input_embeddings(None)
 
-    def hybrid_graph_miss_reason(
+    def can_replay_hybrid_graph(
         self,
         forward_batch: ForwardBatch | None,
-    ) -> str | None:
-        """Identify batches outside the single-token decode graph contract."""
+    ) -> bool:
+        """Check whether a batch meets the single-token decode graph contract."""
         if forward_batch is None:
-            return "missing_batch"
+            return False
         elif forward_batch.forward_mode != ForwardMode.EXTEND:
-            return "forward_mode"
+            return False
         elif self.last_prefill_input_embeddings is None:
-            return "missing_embeddings"
+            return False
         elif (
             forward_batch.extend_seq_lens_cpu is None
             or forward_batch.extend_prefix_lens_cpu is None
             or len(forward_batch.extend_seq_lens_cpu) != forward_batch.batch_size
             or len(forward_batch.extend_prefix_lens_cpu) != forward_batch.batch_size
         ):
-            return "extension_metadata"
+            return False
         elif not all(length == 1 for length in forward_batch.extend_seq_lens_cpu):
-            return "multi_token"
+            return False
         elif not all(prefix > 0 for prefix in forward_batch.extend_prefix_lens_cpu):
-            return "uncached_prefix"
+            return False
         elif self.last_prefill_input_embeddings.shape[0] != forward_batch.batch_size:
-            return "embedding_batch_size"
+            return False
         elif (
             forward_batch.mamba_clear_indices is not None
             or forward_batch.mamba_cow_src_indices is not None
             or forward_batch.mamba_cow_dst_indices is not None
             or forward_batch.mamba_track_indices is not None
         ):
-            return "mamba_mutations"
+            return False
         else:
             model = self.backbone_model()
             if not isinstance(model, AmphionLiveQwen35ForCausalLM):
-                return "backbone"
+                return False
             elif (
                 model.decode_embeddings_buffer is None
                 or forward_batch.batch_size > model.decode_embeddings_buffer.shape[0]
             ):
-                return "embedding_buffer"
+                return False
             else:
                 decode_runner = self.tp_worker.model_runner.decode_cuda_graph_runner
-                if decode_runner is None:
-                    return "missing_graph"
-                elif forward_batch.batch_size > decode_runner.max_bs:
-                    return "graph_batch_size"
-                else:
-                    return None
+                return (
+                    decode_runner is not None
+                    and forward_batch.batch_size <= decode_runner.max_bs
+                )
 
     def custom_prefill_forward(
         self,
@@ -173,10 +168,9 @@ class ThinkerInputsMixin:
         requests: list[SchedulerRequest],
     ) -> GenerationBatchResult | None:
         """Route 1-token hybrid EXTEND batches through the full DECODE CUDA graph."""
-        if not self.spec.is_hybrid_backbone:
-            return None
-        elif (reason := self.hybrid_graph_miss_reason(forward_batch)) is not None:
-            self.hybrid_graph_misses[reason] += 1
+        if not self.spec.is_hybrid_backbone or not self.can_replay_hybrid_graph(
+            forward_batch
+        ):
             return None
         else:
             assert forward_batch is not None
@@ -198,19 +192,13 @@ class ThinkerInputsMixin:
             )
             model_runner = self.tp_worker.model_runner
             if not model_runner.decode_cuda_graph_runner.can_run_graph(decode_batch):
-                self.hybrid_graph_misses["graph_predicate"] += 1
                 return None
             else:
                 pass
             self.backbone_model().set_decode_input_embeddings(
                 self.last_prefill_input_embeddings
             )
-            batch_result = self.tp_worker.forward_batch_generation(decode_batch)
-            if batch_result.can_run_cuda_graph:
-                self.hybrid_single_token_graph_hits += 1
-            else:
-                self.hybrid_graph_misses["runner_fallback"] += 1
-            return batch_result
+            return self.tp_worker.forward_batch_generation(decode_batch)
 
     @torch.inference_mode()
     def capture_header_fusion(self) -> None:
