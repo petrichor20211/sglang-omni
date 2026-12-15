@@ -8,7 +8,7 @@ import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Literal, Protocol
+from typing import Literal, NotRequired, Protocol, TypedDict
 
 from sglang_omni.utils.json import JsonValue
 
@@ -71,6 +71,45 @@ SUPPORTED_SESSION_MODES: tuple[SessionMode, ...] = ("qa", "delegation")
 SUPPORTED_PROMPT_LANGUAGES: tuple[PromptLanguage, ...] = ("en", "zh")
 
 JsonObject = dict[str, JsonValue]
+
+
+class ToolCallPayload(TypedDict):
+    name: str
+    arguments: dict[str, str]
+    text: str
+    delegate_mode: NotRequired[str]
+
+
+class AmphionLiveFramePayload(TypedDict):
+    frame_index: int
+    reply_id: int | None
+    reply_started: bool
+    reply_forced: bool
+    reply_text_delta: str
+    reply_text: str
+    reply_finished: bool
+    reply_done_reason: ReplyDoneReason | None
+    previous_reply_finished: bool
+    previous_reply_id: int | None
+    previous_reply_text: str
+    previous_reply_done_reason: ReplyDoneReason | None
+    yield_fired: bool
+    yield_prob: float
+    tool_calls: list[ToolCallPayload]
+    micro_timings: dict[str, float]
+
+
+class ThinkerFramePayload(AmphionLiveFramePayload):
+    eos: bool
+    speech_delay_frames: int
+    reply_token_id: int | None
+
+
+class TalkerStepPayload(AmphionLiveFramePayload):
+    talker_speaking: bool
+    pcm_patches: list[bytes]
+    output_sample_rate_hz: int
+
 
 DEFAULT_V5_1_DELEGATION_PROMPTS: dict[PromptLanguage, str] = {
     "en": (

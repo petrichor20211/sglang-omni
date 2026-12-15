@@ -17,6 +17,7 @@ from sglang_omni.models.amphionlive.spec import (
     DecodePresetSpec,
     ReplyDoneReason,
     SessionMode,
+    ToolCallPayload,
 )
 from sglang_omni.proto.session import TimedChunk
 from sglang_omni.scheduling.sglang_backend.request_data import SGLangARRequestData
@@ -50,8 +51,8 @@ class ParsedToolCall:
     text: str
     delegate_mode: str | None = None
 
-    def to_payload_dict(self) -> dict[str, str | dict[str, str]]:
-        payload: dict[str, str | dict[str, str]] = {
+    def to_payload_dict(self) -> ToolCallPayload:
+        payload: ToolCallPayload = {
             "name": self.name,
             "arguments": dict(self.arguments),
             "text": self.text,

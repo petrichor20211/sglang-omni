@@ -33,6 +33,7 @@ from sglang_omni.models.amphionlive.spec import (
     ReplyDoneReason,
     SessionMode,
     SessionPromptLayout,
+    ThinkerFramePayload,
     optional_bool,
     optional_float,
     optional_int,
@@ -66,11 +67,6 @@ IDLE_PAUSE_QUIET_FRAMES = 37
 FRAME_DURATION_SECONDS = FRAME_DURATION_MS / 1000.0
 FRAME_ROUNDING_EPSILON = 1e-9
 TALKER_SPEAKING_CONTROL_FORMAT = "session"
-ToolCallPayload = dict[str, str | dict[str, str]]
-ThinkerFramePayload = dict[
-    str,
-    int | float | bool | str | None | list[ToolCallPayload] | dict[str, float],
-]
 
 
 def seconds_to_frame_count(duration_seconds: float) -> int:
@@ -593,7 +589,6 @@ class AmphionLiveThinkerAdapter(ARSessionAdapter):
             frame["speech_delay_frames"] = self.spec.speech_delay_frames - 1
             frame["reply_token_id"] = opening.first_token_id
             delta = frame["reply_text_delta"]
-            assert isinstance(delta, str)
             frame["reply_text_delta"] = opening.text_delta + delta
             frame["reply_text"] = frame["reply_text"] or opening.text
             if opening.finished:
@@ -605,7 +600,6 @@ class AmphionLiveThinkerAdapter(ARSessionAdapter):
             pass
         if opening.tool_calls:
             calls = frame["tool_calls"]
-            assert isinstance(calls, list)
             frame["tool_calls"] = [
                 call.to_payload_dict() for call in opening.tool_calls
             ] + calls

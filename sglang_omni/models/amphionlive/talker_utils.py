@@ -18,8 +18,8 @@ from sglang_omni.admission import QueueFullError
 from sglang_omni.models.amphionlive.spec import (
     PCM16_BYTES_PER_SAMPLE,
     DecodePresetSpec,
-    JsonObject,
     ReplyDoneReason,
+    ToolCallPayload,
 )
 from sglang_omni.models.dots_tts.hf_config import (
     DotsTTSCheckpointPaths,
@@ -173,7 +173,7 @@ class TalkerFrameInput:
     previous_reply_done_reason: ReplyDoneReason | None = None
     yield_fired: bool = False
     yield_prob: float = 0.0
-    tool_calls: list[JsonObject] = field(default_factory=list)
+    tool_calls: list[ToolCallPayload] = field(default_factory=list)
     upstream_micro_timings: dict[str, float] = field(default_factory=dict)
 
 
