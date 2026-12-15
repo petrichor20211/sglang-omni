@@ -11,16 +11,15 @@ import torch
 
 def load_latent_statistics(path: Path) -> tuple[torch.Tensor, torch.Tensor]:
     """Load latent mean and variance tensors while keeping torch.load weights_only."""
-    numpy_core = getattr(
-        np, "_core", None
-    )  # noqa: leading-underscore  # upstream spelling, or the public name is already taken
-    if numpy_core is None:
-        numpy_core = np.core
+    if np.lib.NumpyVersion(np.__version__) >= "2.0.0":
+        numpy_core = (
+            np._core
+        )  # noqa: leading-underscore  # NumPy 2 moved the pickle helpers here.
     else:
-        pass
+        numpy_core = np.core
     reconstruct = (
         numpy_core.multiarray._reconstruct
-    )  # noqa: leading-underscore  # upstream spelling, or the public name is already taken
+    )  # noqa: leading-underscore  # NumPy pickle symbol in latent statistics.
     with torch.serialization.safe_globals(
         [
             np.ndarray,

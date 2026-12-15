@@ -129,7 +129,7 @@ class DotsTTSEngineBuilder(TtsEngineBuilder[DotsTTSSGLangRequestData]):
             raise ValueError("dots.tts batching limits must be positive")
         else:
             pass
-        if dit_patch_capacity is not None and int(dit_patch_capacity) <= 0:
+        if dit_patch_capacity is not None and dit_patch_capacity <= 0:
             raise ValueError("dots.tts dit_patch_capacity must be positive")
         else:
             pass
@@ -137,10 +137,8 @@ class DotsTTSEngineBuilder(TtsEngineBuilder[DotsTTSSGLangRequestData]):
             raise ValueError("dit_patch_capacity requires a streaming session")
         else:
             pass
-        self.dit_patch_capacity = (
-            None if dit_patch_capacity is None else int(dit_patch_capacity)
-        )
-        self.enable_streaming_session = bool(enable_streaming_session)
+        self.dit_patch_capacity = dit_patch_capacity
+        self.enable_streaming_session = enable_streaming_session
         self.session_adapter_factory = session_adapter_factory
         self.is_acoustic_tail_prepared: bool = False
         self.model: DotsTTSSGLangModel | None = None

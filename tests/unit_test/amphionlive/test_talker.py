@@ -16,6 +16,7 @@ from sglang_omni.models.amphionlive.talker_numerals import (
 )
 from sglang_omni.models.amphionlive.talker_session import SpeechAdapter
 from sglang_omni.models.amphionlive.talker_utils import (
+    AUDIO_GEN_START_TOKEN,
     DOTS_SAMPLE_RATE_HZ,
     TEXT_COND_END_TOKEN,
     LeadSilenceTrimmer,
@@ -80,7 +81,10 @@ def test_lead_silence_trimmer_budget_and_preroll() -> None:
 )
 def test_invalid_threshold_rejected_before_session_open(params: JsonObject) -> None:
     tokenizer = Mock()
-    tokenizer.get_vocab.return_value = {TEXT_COND_END_TOKEN: 1}
+    tokenizer.get_vocab.return_value = {
+        TEXT_COND_END_TOKEN: 1,
+        AUDIO_GEN_START_TOKEN: 2,
+    }
     voices = Mock()
     adapter = SpeechAdapter(
         Mock(),

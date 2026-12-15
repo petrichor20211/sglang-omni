@@ -82,9 +82,7 @@ class SpeechAdapter(ARSessionAdapter):
         )
         token_vocabulary = tokenizer.get_vocab()
         self.text_end_token_id = token_vocabulary[TEXT_COND_END_TOKEN]
-        self.control_token_id = token_vocabulary.get(
-            AUDIO_GEN_START_TOKEN, self.text_end_token_id
-        )
+        self.control_token_id = token_vocabulary[AUDIO_GEN_START_TOKEN]
 
     def open(self, session_identity: SessionIdentity, request: OmniRequest) -> None:
         session_parameters = request.params
