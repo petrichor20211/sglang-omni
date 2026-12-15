@@ -27,6 +27,7 @@ from sglang_omni.models.amphionlive.spec import (
     SUPPORTED_SESSION_MODES,
     AmphionLiveSpec,
     PromptLanguage,
+    ReplyDoneReason,
     SessionMode,
     SessionPromptLayout,
     optional_bool,
@@ -42,7 +43,6 @@ from sglang_omni.models.amphionlive.thinker_state import (
     AmphionLiveUnitRequestData,
     DeferredOpening,
     PendingPrefillFusionPlan,
-    ReplyDoneReason,
     decode_tokens_text,
     fuse_system_prefix,
 )

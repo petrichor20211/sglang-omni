@@ -35,6 +35,15 @@ AMPHIONLIVE_OUTPUT_FORMAT = "amphionlive"
 ModelArchitectureType = Literal["qwen3_5_text", "qwen3"]
 YieldReadoutMode = Literal["real", "null", "either"]
 SessionMode = Literal["qa", "delegation"]
+ReplyDoneReason = Literal[
+    "eos",
+    "yield",
+    "next_reply",
+    "session_end",
+    "cut",
+    "max_patches",
+    "eos_drain_timeout",
+]
 PromptLanguage = Literal["en", "zh"]
 PromptProfile = Literal["training", "9b_reproduction"]
 

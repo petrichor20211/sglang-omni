@@ -13,7 +13,11 @@ import torch
 from transformers import PreTrainedTokenizerBase
 
 from sglang_omni.models.amphionlive.fusion import DuplexHeads
-from sglang_omni.models.amphionlive.spec import DecodePresetSpec, SessionMode
+from sglang_omni.models.amphionlive.spec import (
+    DecodePresetSpec,
+    ReplyDoneReason,
+    SessionMode,
+)
 from sglang_omni.proto.session import TimedChunk
 from sglang_omni.scheduling.sglang_backend.request_data import SGLangARRequestData
 from sglang_omni.scheduling.types import SchedulerRequest
@@ -35,7 +39,6 @@ UnitPhase = Literal[
     "tool_burst",
     "tool_close_tail",
 ]
-ReplyDoneReason = Literal["eos", "yield", "next_reply", "session_end"]
 
 
 @dataclass(frozen=True, kw_only=True)

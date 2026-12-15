@@ -19,6 +19,7 @@ from sglang_omni.models.amphionlive.spec import (
     PCM16_BYTES_PER_SAMPLE,
     DecodePresetSpec,
     JsonObject,
+    ReplyDoneReason,
 )
 from sglang_omni.models.dots_tts.hf_config import (
     DotsTTSCheckpointPaths,
@@ -166,11 +167,11 @@ class TalkerFrameInput:
     reply_text_delta: str = ""
     reply_text: str = ""
     reply_finished: bool = False
-    reply_done_reason: str | None = None
+    reply_done_reason: ReplyDoneReason | None = None
     previous_reply_finished: bool = False
     previous_reply_id: int | None = None
     previous_reply_text: str = ""
-    previous_reply_done_reason: str | None = None
+    previous_reply_done_reason: ReplyDoneReason | None = None
     yield_fired: bool = False
     yield_prob: float = 0.0
     tool_calls: list[JsonObject] = field(default_factory=list)
@@ -183,7 +184,7 @@ class TalkerStepOutput:
 
     pcm_patches: list[bytes] = field(default_factory=list)
     discarded: bool = False
-    reply_done_reason: str | None = None
+    reply_done_reason: ReplyDoneReason | None = None
     reply_done_reply_id: int | None = None
     talker_speaking: bool = False
     playout_end_frame: int | None = None

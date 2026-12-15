@@ -19,6 +19,7 @@ from sglang_omni.models.amphionlive.spec import (
     DEFAULT_MAX_PATCHES,
     FRAME_DURATION_MS,
     JsonObject,
+    ReplyDoneReason,
     require_float,
     require_int,
 )
@@ -186,7 +187,7 @@ class TalkerReplyLifecycle:
     active_reply_id: int | None = None
     active_reply_text: str = ""
     active_reply_has_text: bool = False
-    pending_finish_reason: str | None = None
+    pending_finish_reason: ReplyDoneReason | None = None
 
     def reset(self) -> None:
         self.active_reply_id = None
@@ -203,11 +204,11 @@ class TalkerStepPayload(TypedDict):
     text_delta: str
     reply_text: str
     reply_finished: bool
-    reply_done_reason: str | None
+    reply_done_reason: ReplyDoneReason | None
     previous_reply_finished: bool
     previous_reply_id: int | None
     previous_reply_text: str
-    previous_reply_done_reason: str | None
+    previous_reply_done_reason: ReplyDoneReason | None
     yield_fired: bool
     yield_prob: float
     tool_calls: list[JsonObject]
@@ -371,7 +372,7 @@ class TalkerHooks(SessionHooks):
                 else lifecycle.active_reply_text
             )
             out_reply_finished = True
-            out_done_reason: str | None = "yield"
+            out_done_reason: ReplyDoneReason | None = "yield"
             out_pcm_patches = []
             out_talker_speaking = False
             lifecycle.reset()

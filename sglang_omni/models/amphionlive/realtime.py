@@ -28,6 +28,7 @@ from sglang_omni.models.amphionlive.spec import (
     INPUT_SAMPLE_RATE_HZ,
     OUTPUT_SAMPLE_RATE_HZ,
     PCM16_BYTES_PER_SAMPLE,
+    ReplyDoneReason,
 )
 from sglang_omni.models.amphionlive.talker_utils import (
     VOICE_FILENAME_SUFFIXES,
@@ -78,9 +79,11 @@ NATIVE_TERMINAL_COMPLETED: tuple[ResponseStatus, str] = ("completed", "stop")
 NATIVE_TERMINAL_CUT: tuple[ResponseStatus, str] = ("incomplete", "max_output_tokens")
 
 
-def native_terminal_for_reason(raw_reason: str | None) -> tuple[ResponseStatus, str]:
+def native_terminal_for_reason(
+    raw_reason: ReplyDoneReason | None,
+) -> tuple[ResponseStatus, str]:
     """Map an AmphionLive internal reply done reason to a native realtime terminal."""
-    if raw_reason in ("yield", "max_patches", "eos_drain_timeout"):
+    if raw_reason in ("cut", "next_reply", "yield", "max_patches", "eos_drain_timeout"):
         return NATIVE_TERMINAL_CUT
     else:
         return NATIVE_TERMINAL_COMPLETED
@@ -106,11 +109,11 @@ class AmphionLiveFrameOutput:
     text_delta: str
     reply_text: str
     reply_finished: bool
-    reply_done_reason: str | None
+    reply_done_reason: ReplyDoneReason | None
     previous_reply_finished: bool
     previous_reply_id: int | None
     previous_reply_text: str
-    previous_reply_done_reason: str | None
+    previous_reply_done_reason: ReplyDoneReason | None
     yield_fired: bool
     yield_prob: float
     tool_calls: tuple[AmphionLiveToolCall, ...]
