@@ -481,7 +481,7 @@ class NativeDotsTalkerBackend:
                 turn.committed_source_end = source_ends[-1]
             else:
                 pass
-            is_whole = turn.committed_source_end == len(raw_text)
+            is_whole = turn.text_finished or turn.committed_source_end == len(raw_text)
         else:
             spoken_text = raw_text
             is_whole = True
