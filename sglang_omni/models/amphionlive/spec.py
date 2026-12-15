@@ -31,6 +31,7 @@ DELEGATION_PROMPTS_V5_1_FILENAME = "serving_delegation_prompts_v5_1.json"
 
 AMPHIONLIVE_INSERT_FORMAT = "amphionlive_insert"
 AMPHIONLIVE_OUTPUT_FORMAT = "amphionlive"
+TALKER_SPEAKING_CONTROL_TYPE = "amphionlive.talker_speaking"
 
 ModelArchitectureType = Literal["qwen3_5_text", "qwen3"]
 YieldReadoutMode = Literal["real", "null", "either"]

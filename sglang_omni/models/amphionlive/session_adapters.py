@@ -27,6 +27,7 @@ from sglang_omni.models.amphionlive.spec import (
     MAX_SPEECH_GRACE_FRAMES,
     SUPPORTED_PROMPT_LANGUAGES,
     SUPPORTED_SESSION_MODES,
+    TALKER_SPEAKING_CONTROL_TYPE,
     AmphionLiveSpec,
     PromptLanguage,
     ReplyDoneReason,
@@ -65,7 +66,6 @@ IDLE_PAUSE_QUIET_FRAMES = 37
 FRAME_DURATION_SECONDS = FRAME_DURATION_MS / 1000.0
 FRAME_ROUNDING_EPSILON = 1e-9
 TALKER_SPEAKING_CONTROL_FORMAT = "session"
-TALKER_SPEAKING_CONTROL_TYPE = "amphionlive.talker_speaking"
 ToolCallPayload = dict[str, str | dict[str, str]]
 ThinkerFramePayload = dict[
     str,

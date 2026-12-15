@@ -28,6 +28,7 @@ from sglang_omni.models.amphionlive.spec import (
     INPUT_SAMPLE_RATE_HZ,
     OUTPUT_SAMPLE_RATE_HZ,
     PCM16_BYTES_PER_SAMPLE,
+    TALKER_SPEAKING_CONTROL_TYPE,
     ReplyDoneReason,
 )
 from sglang_omni.models.amphionlive.talker_utils import (
@@ -72,7 +73,6 @@ MAX_CALL_OUTPUT_CHARS = 3000
 REFERENCE_AUDIO_WORKERS = ThreadPoolExecutor(
     max_workers=2, thread_name_prefix="reference-audio"
 )
-TALKER_SPEAKING_CONTROL_TYPE = "amphionlive.talker_speaking"
 AMPHIONLIVE_MAX_OUTPUT_CHUNKS = 1024
 AMPHIONLIVE_MAX_OUTPUT_BYTES = 32 * 1024 * 1024
 NATIVE_TERMINAL_COMPLETED: tuple[ResponseStatus, str] = ("completed", "stop")
