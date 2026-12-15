@@ -13,7 +13,6 @@ import numpy as np
 import soundfile as sf
 import torch
 
-from sglang_omni.models.amphionlive.frame_payloads import PCM16_BYTES_PER_SAMPLE
 from sglang_omni.models.amphionlive.spec import DecodePresetSpec
 from sglang_omni.utils.audio import (
     ResampleOptions,
@@ -35,7 +34,6 @@ DEFAULT_SPEAKER_SCALE = 1.5
 DEFAULT_GUIDANCE_SCALE = 1.2
 DEFAULT_EOS_THRESHOLD = DecodePresetSpec.eos_threshold
 PCM16_OUTPUT_SCALE = 32767.0
-PCM16_SAMPLE_BYTES = PCM16_BYTES_PER_SAMPLE
 DEFAULT_INITIAL_SILENCE_PATCHES = 2
 VOICE_FILENAME_SUFFIXES: tuple[str, ...] = (
     "_en_ref_16k",

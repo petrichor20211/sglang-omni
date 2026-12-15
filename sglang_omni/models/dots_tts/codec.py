@@ -425,13 +425,6 @@ class DotsReferenceEncoder:
         self.service.close()
         self.speaker_cache.clear()
 
-    def encode_speaker(
-        self, waveform: torch.Tensor, sample_rate_hz: int, *, cache_key: str
-    ) -> torch.Tensor:
-        return self.encode_speaker_from_loader(
-            cache_key, lambda: (waveform, sample_rate_hz)
-        )
-
     def encode_speaker_from_loader(
         self, cache_key: str | None, load_waveform: SpeakerWaveformLoader
     ) -> torch.Tensor:
