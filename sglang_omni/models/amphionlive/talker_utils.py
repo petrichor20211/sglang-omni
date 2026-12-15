@@ -82,7 +82,8 @@ NUMBER_PATTERN = re.compile(
 )
 RANGE_PATTERN = re.compile(r"\s?[-\u2013~]\s?(?=[$\u20ac\u00a3\u00a5]?\d)")
 GROWING_TAIL_PATTERN = re.compile(
-    r"(?:[$\u20ac\u00a3\u00a5]?\d[\d,.:]*(?:\s?[-\u2013~]\s?[$\u20ac\u00a3\u00a5]?[\d,.:]*)?(?:\s?\u00b0\s?[CF]?)?|\d+[snrt]|[$\u20ac\u00a3\u00a5])$"
+    r"(?:[$\u20ac\u00a3\u00a5]?\d[\d,.:]*(?:\s?[-\u2013~]\s?[$\u20ac\u00a3\u00a5]?[\d,.:]*)?"
+    r"(?:\s?\u00b0\s?[CF]?|(?<=\d)[a-zA-Z]+)?|[$\u20ac\u00a3\u00a5])$"
 )
 SCALE_TAIL_PATTERN = re.compile(r"[$\u20ac\u00a3\u00a5]?\d[\d,.]* ([a-z]{0,9})$")
 SCALE_WORDS = ("thousand", "million", "billion", "trillion")
