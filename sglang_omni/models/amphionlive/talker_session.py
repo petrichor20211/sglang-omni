@@ -23,8 +23,6 @@ from sglang_omni.models.amphionlive.talker_runner import (
 )
 from sglang_omni.models.amphionlive.talker_utils import (
     AUDIO_GEN_START_TOKEN,
-    DEFAULT_GUIDANCE_SCALE,
-    DEFAULT_SPEAKER_SCALE,
     FRAMES_PER_PATCH,
     TEXT_COND_END_TOKEN,
     TTS_INTERLEAVE_PREFIX,
@@ -43,6 +41,9 @@ from sglang_omni.scheduling.sglang_backend.ar_session import (
 
 RUN_AHEAD_FRAMES = round(1000 / FRAME_DURATION_MS)
 DRAIN_TIMEOUT_SECONDS = 15.0
+# note (yutong): Match the speaker and guidance scales of the dots.tts request preset.
+DEFAULT_SPEAKER_SCALE = 1.5
+DEFAULT_GUIDANCE_SCALE = 1.2
 
 
 @dataclass

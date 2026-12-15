@@ -26,7 +26,11 @@ from sglang_omni.models.amphionlive.frame_payloads import (
 )
 from sglang_omni.models.amphionlive.prompt_layout import SessionMode
 from sglang_omni.models.amphionlive.prompt_profiles import PromptLanguage
-from sglang_omni.models.amphionlive.spec import DEFAULT_MAX_PATCHES, YieldReadoutMode
+from sglang_omni.models.amphionlive.spec import (
+    DEFAULT_MAX_PATCHES,
+    DecodePresetSpec,
+    YieldReadoutMode,
+)
 from sglang_omni.proto.streams import INTERRUPT
 
 AMPHIONLIVE_ARCHITECTURE = "AmphionLiveForConditionalGeneration"
@@ -287,18 +291,18 @@ class AmphionLivePipelineConfig(PipelineConfig):
                 "lead_trim_ms": self.lead_trim_ms,
             }
         elif stage_name == TALKER_STAGE:
-            talker_kwargs: dict[str, JsonValue] = {
+            return {
                 "max_open_sessions": self.max_sessions,
                 "ode_steps": self.ode_steps,
                 "dit_patch_capacity": self.dit_patch_capacity,
                 "default_voice": self.default_voice,
                 "enable_cuda_graph": self.enable_cuda_graph,
+                "eos_threshold": (
+                    self.decode.eos_threshold
+                    if self.decode.eos_threshold is not None
+                    else DecodePresetSpec.eos_threshold
+                ),
             }
-            if self.decode.eos_threshold is not None:
-                talker_kwargs["eos_threshold"] = self.decode.eos_threshold
-            else:
-                pass
-            return talker_kwargs
         else:
             return dict(super().stage_factory_kwargs(stage_name))
 

@@ -11,8 +11,6 @@ from sglang_omni.models.amphionlive.spec import DEFAULT_MAX_PATCHES
 from sglang_omni.models.amphionlive.talker_runner import SpeechInbox, SpeechRunner
 from sglang_omni.models.amphionlive.talker_session import SpeechAdapter
 from sglang_omni.models.amphionlive.talker_utils import (
-    DEFAULT_EOS_THRESHOLD,
-    DEFAULT_INITIAL_SILENCE_PATCHES,
     load_talker_manifest_flags,
     resolve_amphionlive_talker_assets,
 )
@@ -34,6 +32,7 @@ from sglang_omni.utils.device import resolve_concrete_device
 
 MIN_ENGINE_TOTAL_TOKENS = 4096
 ENGINE_TOKEN_HEADROOM = 128
+DEFAULT_INITIAL_SILENCE_PATCHES = 2
 
 
 class SpeechEngineBuilder(DotsTTSEngineBuilder):
@@ -74,8 +73,8 @@ def create_speech_engine(
     dit_patch_capacity: int,
     default_voice: str,
     enable_cuda_graph: bool,
-    eos_threshold: float = DEFAULT_EOS_THRESHOLD,
-    dtype: str = "bfloat16",
+    eos_threshold: float,
+    dtype: str,
     device: str | None = None,
     gpu_id: int | None = None,
     total_gpu_memory_fraction: float | None = None,

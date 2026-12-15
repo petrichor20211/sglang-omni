@@ -26,6 +26,12 @@ GROWING_TAIL_PATTERN = re.compile(
 SCALE_TAIL_PATTERN = re.compile(r"[$\u20ac\u00a3\u00a5]?\d[\d,.]* ([a-z]{0,9})$")
 SCALE_WORDS = ("thousand", "million", "billion", "trillion")
 
+MAX_ENGLISH_CARDINAL_DIGITS = 15
+MIN_SPOKEN_YEAR = 1100
+MAX_SPOKEN_YEAR = 2099
+MAX_CHINESE_CARDINAL_DIGITS = 12
+CHINESE_MOBILE_NUMBER_DIGITS = 11
+
 ENGLISH = EnglishNumerals(tens_separator="-", largest_scale=10**12)
 EN_CURRENCIES = {
     "$": ("dollar", "dollars", "cent", "cents"),
@@ -44,14 +50,14 @@ ZH_TWO_CLASSIFIERS = "\u4e2a\u53ea\u4ef6\u4f4d\u6761\u6b21\u5929\u5e74\u6708\u5c
 
 def english_number_to_words(raw_number: str, *, allow_year: bool) -> str:
     whole, _, fraction = raw_number.replace(",", "").partition(".")
-    if len(whole) > 15:
+    if len(whole) > MAX_ENGLISH_CARDINAL_DIGITS:
         words = english_digits(whole)
     elif (
         allow_year
         and not fraction
         and "," not in raw_number
         and len(whole) == 4
-        and 1100 <= int(whole) <= 2099
+        and MIN_SPOKEN_YEAR <= int(whole) <= MAX_SPOKEN_YEAR
     ):
         words = ENGLISH.year(int(whole))
     else:
@@ -94,8 +100,8 @@ def chinese_number_to_words(raw_number: str, following_text: str) -> str:
         return chinese_digits(whole)
     else:
         pass
-    if len(whole) > 12 or (
-        len(whole) == 11
+    if len(whole) > MAX_CHINESE_CARDINAL_DIGITS or (
+        len(whole) == CHINESE_MOBILE_NUMBER_DIGITS
         and whole.startswith("1")
         and whole[1] in "3456789"
         and not fraction
