@@ -289,16 +289,10 @@ def resolve_contract_path(
         raise FileNotFoundError(f"Frontend contract not found at {contract_path}")
     else:
         pass
-    contract = FrontendContract.from_file(contract_path)
-    contract_sha = contract.sha256
-    if expected_sha256 and contract_sha != expected_sha256:
-        raise ValueError(
-            f"Frontend contract sha256 mismatch: {contract_sha} != {expected_sha256} "
-            f"(from {contract_path})"
-        )
-    else:
-        pass
-    return contract_path, contract_sha
+    contract = FrontendContract.from_file(
+        contract_path, expected_sha256=expected_sha256
+    )
+    return contract_path, contract.sha256
 
 
 def validate_talker_dir(talker_dir: Path) -> None:
@@ -548,17 +542,10 @@ def verify_export_directory(export_dir: Path) -> dict[str, JsonValue]:
     validate_encoder_dir(export_dir / "encoder")
 
     loaded_spec = AmphionLiveSpec.from_model_dir(export_dir)
-    contract = FrontendContract.from_file(export_dir / "frontend_contract.json")
-    if (
-        loaded_spec.frontend_contract_sha256
-        and loaded_spec.frontend_contract_sha256 != contract.sha256
-    ):
-        raise ValueError(
-            "Exported frontend_contract.json sha256 disagrees with amphionlive.json: "
-            f"{contract.sha256} != {loaded_spec.frontend_contract_sha256}"
-        )
-    else:
-        pass
+    FrontendContract.from_file(
+        export_dir / "frontend_contract.json",
+        expected_sha256=loaded_spec.frontend_contract_sha256 or None,
+    )
 
     shard_paths, _ = resolve_backbone_shards(export_dir)
 
@@ -670,8 +657,6 @@ def main() -> None:
             )
         else:
             pass
-        summary = verify_export_directory(parsed_arguments.output)
-        print(json.dumps(summary, indent=2))
     else:
         if not parsed_arguments.thinker:
             raise ValueError("--thinker is required unless --verify is set")
@@ -686,8 +671,8 @@ def main() -> None:
             voices_dir=parsed_arguments.voices_dir,
             copy_assets=bool(parsed_arguments.copy_assets),
         )
-        summary = verify_export_directory(parsed_arguments.output)
-        print(json.dumps(summary, indent=2))
+    summary = verify_export_directory(parsed_arguments.output)
+    print(json.dumps(summary, indent=2))
 
 
 if __name__ == "__main__":

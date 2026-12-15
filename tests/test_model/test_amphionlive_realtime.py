@@ -7,7 +7,6 @@ import asyncio
 import base64
 import json
 import os
-import socket
 import urllib.request
 from pathlib import Path
 
@@ -38,6 +37,7 @@ from sglang_omni.models.amphionlive.spec import AmphionLiveSpec
 from sglang_omni.pipeline.coordinator import Coordinator
 from sglang_omni.pipeline.mp_runner import MultiProcessPipelineRunner
 from sglang_omni.serve.openai_api import create_app
+from sglang_omni.utils.connection import find_available_port
 from tests.unit_test.fixtures.accelerator import require_cuda
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -67,12 +67,6 @@ def load_pcm16_16khz_input(wav_path: Path | None) -> bytes:
         clipped = np.clip(waveform, -1.0, 1.0)
         pcm16 = np.round(clipped * (PCM16_AMPLITUDE_SCALE - 1.0)).astype("<i2")
         return pcm16.tobytes()
-
-
-def allocate_loopback_port() -> int:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as bound_socket:
-        bound_socket.bind(("127.0.0.1", 0))
-        return int(bound_socket.getsockname()[1])
 
 
 @pytest.mark.accelerator
@@ -138,7 +132,7 @@ def test_live_pipeline_realtime_stream(speech: bool) -> None:
     async def run_live_check() -> None:
         runner = MultiProcessPipelineRunner(pipeline_config)
         await runner.start(timeout=startup_timeout_s)
-        port = allocate_loopback_port()
+        port = find_available_port(host="127.0.0.1")
         server: uvicorn.Server | None = None
         server_task: asyncio.Task[None] | None = None
         try:
