@@ -1,18 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Native OpenAI realtime deployment and frame events for AmphionLive-1.0."""
+"""AmphionLive realtime deployment, session setup and input sequencing."""
 
 from __future__ import annotations
 
 import asyncio
 import io
-import json
 import wave
 from collections import deque
-from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Mapping
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from pathlib import Path
-from typing import Literal
 
 import numpy as np
 import torch
@@ -23,14 +20,13 @@ from sglang_omni.config.schema import PipelineConfig
 from sglang_omni.models.amphionlive.config import AmphionLivePipelineConfig
 from sglang_omni.models.amphionlive.frame_payloads import (
     AMPHIONLIVE_INSERT_FORMAT,
-    AMPHIONLIVE_OUTPUT_FORMAT,
     FRAME_DURATION_MS,
     INPUT_SAMPLE_RATE_HZ,
     PCM16_BYTES_PER_SAMPLE,
-    TALKER_SPEAKING_CONTROL_TYPE,
-    ReplyDoneReason,
-    TalkerStepPayload,
-    ToolCallPayload,
+)
+from sglang_omni.models.amphionlive.realtime_events import AmphionLiveOutputConverter
+from sglang_omni.models.amphionlive.realtime_feedback import (
+    AmphionLiveControlProxyClient,
 )
 from sglang_omni.models.amphionlive.talker_utils import (
     VOICE_FILENAME_SUFFIXES,
@@ -38,28 +34,11 @@ from sglang_omni.models.amphionlive.talker_utils import (
     waveform_to_pcm16_bytes,
 )
 from sglang_omni.proto.request import OmniRequest
-from sglang_omni.proto.session import (
-    OutputChunk,
-    SessionIdentity,
-    SessionLimits,
-    TimedChunk,
-)
-from sglang_omni.proto.streams import CONTROL, SESSION_CONTROL
+from sglang_omni.proto.session import OutputChunk, SessionLimits, TimedChunk
 from sglang_omni.serve.realtime.adapters import CoordinatorAdapter
 from sglang_omni.serve.realtime.manager import (
     RealtimeDeployment,
     runtime_limits_for_pipeline,
-)
-from sglang_omni.serve.realtime.output import (
-    AudioDelta,
-    AudioFinished,
-    FunctionCallFinished,
-    OutputEvent,
-    ResponseFinished,
-    ResponseStarted,
-    ResponseStatus,
-    TextDelta,
-    TextFinished,
 )
 from sglang_omni.serve.realtime.schema import SessionConfiguration
 from sglang_omni.serve.realtime.types import (
@@ -74,21 +53,10 @@ MAX_CALL_OUTPUT_CHARS = 3000
 REFERENCE_AUDIO_WORKERS = ThreadPoolExecutor(
     max_workers=2, thread_name_prefix="reference-audio"
 )
+
+
 AMPHIONLIVE_MAX_OUTPUT_CHUNKS = 1024
 AMPHIONLIVE_MAX_OUTPUT_BYTES = 32 * 1024 * 1024
-NativeTerminal = tuple[ResponseStatus, Literal["stop", "max_output_tokens"]]
-NATIVE_TERMINAL_COMPLETED: NativeTerminal = ("completed", "stop")
-NATIVE_TERMINAL_CUT: NativeTerminal = ("incomplete", "max_output_tokens")
-
-
-def native_terminal_for_reason(
-    raw_reason: ReplyDoneReason | None,
-) -> NativeTerminal:
-    """Map a reply end reason to a realtime status and stop reason."""
-    if raw_reason in ("cut", "next_reply", "yield", "max_patches", "eos_drain_timeout"):
-        return NATIVE_TERMINAL_CUT
-    else:
-        return NATIVE_TERMINAL_COMPLETED
 
 
 def strip_voice_suffix(stem: str) -> str:
@@ -180,369 +148,6 @@ def build_session_request(
         "idle_pause": pipeline_config.idle_pause,
     }
     return OmniRequest(inputs=None, params=session_parameters)
-
-
-class AmphionLiveOutputConverter:
-    """Convert AmphionLive per-frame OutputChunks into typed realtime OutputEvents."""
-
-    def __init__(self) -> None:
-        self.session_identity: SessionIdentity | None = None
-        self.response_id: str | None = None
-        self.item_id: str | None = None
-        self.transcript: str = ""
-        self.has_audio: bool = False
-        self.response_serial: int = 0
-        self.response_call_count: int = 0
-        self.unanswered_call_ids: set[str] = set()
-        self.tool_output_rejected: bool = False
-
-    def open_response(
-        self,
-        session_identity: SessionIdentity,
-        reply_id: int | None,
-    ) -> list[OutputEvent]:
-        self.response_call_count = 0
-        if reply_id is not None:
-            response_suffix = f"r{reply_id}"
-        else:
-            response_suffix = f"s{self.response_serial}"
-        self.response_serial += 1
-        self.response_id = (
-            f"{session_identity.id}-o{session_identity.open_index}-{response_suffix}"
-        )
-        self.item_id = f"{self.response_id}-item"
-        self.transcript = ""
-        self.has_audio = False
-        return [ResponseStarted(self.response_id)]
-
-    def close_response(
-        self,
-        *,
-        status: ResponseStatus,
-        reason: Literal["stop", "max_output_tokens", "tool_call"],
-        final_text: str = "",
-    ) -> list[OutputEvent]:
-        if self.response_id is None or self.item_id is None:
-            return []
-        else:
-            pass
-        resolved_text = final_text if final_text else self.transcript
-        events: list[OutputEvent] = [
-            TextFinished(self.response_id, self.item_id, resolved_text)
-        ]
-        if self.has_audio:
-            events.append(AudioFinished(self.response_id, self.item_id))
-        else:
-            pass
-        events.append(
-            ResponseFinished(
-                response_id=self.response_id,
-                item_id=self.item_id,
-                text=resolved_text,
-                has_audio=self.has_audio,
-                status=status,
-                reason=reason,
-            )
-        )
-        self.response_id = None
-        self.item_id = None
-        self.transcript = ""
-        self.has_audio = False
-        return events
-
-    def emit_tool_call_events(
-        self,
-        session_identity: SessionIdentity,
-        tool_call: ToolCallPayload,
-    ) -> list[OutputEvent]:
-        standalone = self.response_id is None
-        events = self.open_response(session_identity, None) if standalone else []
-        assert self.response_id is not None
-        self.response_call_count += 1
-        call_id = f"{self.response_id}-call-{self.response_call_count}"
-        self.unanswered_call_ids.add(call_id)
-        events.append(
-            FunctionCallFinished(
-                response_id=self.response_id,
-                item_id=f"{call_id}-item",
-                output_index=self.response_call_count,
-                call_id=call_id,
-                name=tool_call["name"],
-                arguments=json.dumps(tool_call["arguments"], ensure_ascii=False),
-            )
-        )
-        if standalone:
-            events.extend(self.close_response(status="completed", reason="tool_call"))
-        else:
-            pass
-        return events
-
-    def __call__(self, output_chunk: OutputChunk) -> Iterable[OutputEvent]:
-        if not isinstance(output_chunk.payload, Mapping):
-            raise ValueError("AmphionLive terminal payload must be a mapping")
-        elif output_chunk.payload.get("tool_output_rejected"):
-            self.tool_output_rejected = True
-            return []
-        else:
-            frame: TalkerStepPayload = output_chunk.payload
-        session_identity = output_chunk.session_identity
-        if (
-            self.session_identity is not None
-            and self.session_identity != session_identity
-        ):
-            self.unanswered_call_ids.clear()
-            self.response_id = None
-            self.item_id = None
-            self.transcript = ""
-            self.has_audio = False
-        else:
-            pass
-        self.session_identity = session_identity
-        events: list[OutputEvent] = []
-
-        if frame["previous_reply_finished"] and self.response_id is not None:
-            previous_status, previous_reason = native_terminal_for_reason(
-                frame["previous_reply_done_reason"]
-            )
-            events.extend(
-                self.close_response(
-                    status=previous_status,
-                    reason=previous_reason,
-                    final_text=frame["previous_reply_text"],
-                )
-            )
-        else:
-            pass
-
-        if frame["reply_started"]:
-            if self.response_id is not None:
-                close_status, close_reason = NATIVE_TERMINAL_COMPLETED
-                events.extend(
-                    self.close_response(
-                        status=close_status,
-                        reason=close_reason,
-                    )
-                )
-            else:
-                pass
-            events.extend(self.open_response(session_identity, frame["reply_id"]))
-        else:
-            pass
-
-        if frame["reply_text_delta"] or frame["pcm_patches"]:
-            if self.response_id is None:
-                events.extend(self.open_response(session_identity, frame["reply_id"]))
-            else:
-                pass
-            assert self.response_id is not None and self.item_id is not None
-            if frame["reply_text_delta"]:
-                self.transcript += frame["reply_text_delta"]
-                events.append(
-                    TextDelta(self.response_id, self.item_id, frame["reply_text_delta"])
-                )
-            else:
-                pass
-            for patch_bytes in frame["pcm_patches"]:
-                self.has_audio = True
-                events.append(AudioDelta(self.response_id, self.item_id, patch_bytes))
-        else:
-            pass
-
-        for tool_call in frame["tool_calls"]:
-            events.extend(self.emit_tool_call_events(session_identity, tool_call))
-
-        if frame["yield_fired"] and self.response_id is not None:
-            cut_status, cut_reason = NATIVE_TERMINAL_CUT
-            events.extend(
-                self.close_response(
-                    status=cut_status,
-                    reason=cut_reason,
-                    final_text=frame["reply_text"],
-                )
-            )
-        elif frame["reply_finished"] and self.response_id is not None:
-            done_status, done_reason = native_terminal_for_reason(
-                frame["reply_done_reason"]
-            )
-            events.extend(
-                self.close_response(
-                    status=done_status,
-                    reason=done_reason,
-                    final_text=frame["reply_text"],
-                )
-            )
-        else:
-            pass
-
-        if output_chunk.eos and self.response_id is not None:
-            eos_status, eos_reason = native_terminal_for_reason(
-                frame["reply_done_reason"]
-            )
-            events.extend(
-                self.close_response(
-                    status=eos_status,
-                    reason=eos_reason,
-                    final_text=frame["reply_text"],
-                )
-            )
-        else:
-            pass
-        return events
-
-
-@dataclass(kw_only=True)
-class TalkerSpeakingFeedbackState:
-    """Track Stage 2 talker speaking state and emit Stage 1 control updates on transitions."""
-
-    observed_speaking: bool = False
-    observed_reply_id: int | None = None
-    observed_frame_index: int = 0
-    source_seq: int = -1
-    synced_speaking: bool = False
-    synced_reply_id: int | None = None
-    control_seq: int = 0
-
-    def observe(self, frame: TalkerStepPayload) -> None:
-        if frame["source_seq"] < self.source_seq:
-            return
-        else:
-            self.source_seq = frame["source_seq"]
-        self.observed_speaking = frame["talker_speaking"]
-        self.observed_reply_id = frame["reply_id"]
-        self.observed_frame_index = max(self.observed_frame_index, frame["frame_index"])
-
-    def build_pending_control_chunk(self) -> tuple[TimedChunk, bool, int | None] | None:
-        speaking_changed = self.observed_speaking != self.synced_speaking
-        reply_changed = (
-            self.observed_speaking and self.observed_reply_id != self.synced_reply_id
-        )
-        if not speaking_changed and not reply_changed:
-            return None
-        else:
-            pass
-        chunk = TimedChunk(
-            modality=CONTROL,
-            t_start_ms=float(self.observed_frame_index * FRAME_DURATION_MS),
-            duration_ms=0.0,
-            seq=self.control_seq,
-            payload={
-                "type": TALKER_SPEAKING_CONTROL_TYPE,
-                "talker_speaking": self.observed_speaking,
-                "reply_id": self.observed_reply_id,
-            },
-            format=SESSION_CONTROL,
-            eos=False,
-        )
-        self.control_seq += 1
-        return chunk, self.observed_speaking, self.observed_reply_id
-
-    def mark_synced(self, speaking: bool, reply_id: int | None) -> None:
-        self.synced_speaking = speaking
-        self.synced_reply_id = reply_id
-
-
-async def sync_talker_speaking_to_thinker(
-    client: Client,
-    session_identity: SessionIdentity,
-    feedback_state: TalkerSpeakingFeedbackState,
-) -> None:
-    """Forward Stage 2 talker speaking transitions to Stage 1 Thinker before the next frame."""
-    pending_control = feedback_state.build_pending_control_chunk()
-    if pending_control is None:
-        return
-    else:
-        pass
-    control_chunk, speaking, reply_id = pending_control
-    await client.control_session(
-        session_identity,
-        control_chunk,
-        should_preempt=False,
-    )
-    feedback_state.mark_synced(speaking, reply_id)
-
-
-class AmphionLiveControlProxyClient:
-    """Proxy Client for CoordinatorAdapter that relays Stage 2 talker_speaking to Stage 1."""
-
-    def __init__(self, client: Client) -> None:
-        self.client: Client = client
-        self.publish: Callable[[OutputChunk], Awaitable[None]]
-        self.feedback_by_session: dict[SessionIdentity, TalkerSpeakingFeedbackState] = (
-            {}
-        )
-
-    async def open_session(
-        self,
-        request: OmniRequest,
-        *,
-        limits: SessionLimits | None = None,
-        session_id: str | None = None,
-    ) -> SessionIdentity:
-        session_identity = await self.client.open_session(
-            request, limits=limits, session_id=session_id
-        )
-        self.feedback_by_session[session_identity] = TalkerSpeakingFeedbackState()
-        return session_identity
-
-    async def append_session(
-        self,
-        session_identity: SessionIdentity,
-        chunk: TimedChunk,
-        *,
-        ready_timestamp_ns: int | None = None,
-        ready_run_id: str | None = None,
-    ) -> int:
-        feedback_state = self.feedback_by_session.get(session_identity)
-        if feedback_state is not None:
-            await sync_talker_speaking_to_thinker(
-                self.client, session_identity, feedback_state
-            )
-        else:
-            pass
-        return await self.client.append_session(
-            session_identity,
-            chunk,
-            ready_timestamp_ns=ready_timestamp_ns,
-            ready_run_id=ready_run_id,
-        )
-
-    async def session_outputs(
-        self, session_identity: SessionIdentity
-    ) -> AsyncIterator[OutputChunk]:
-        feedback_state = self.feedback_by_session.get(session_identity)
-        async for output_chunk in self.client.session_outputs(session_identity):
-            if (
-                output_chunk.kind == "data"
-                and output_chunk.format == AMPHIONLIVE_OUTPUT_FORMAT
-            ):
-                assert feedback_state is not None
-                feedback_state.observe(output_chunk.payload)
-                # note (yutong): Feedback follows synthesis; wire events keep the graph delivery sequence.
-                await self.publish(output_chunk)
-            else:
-                yield output_chunk
-
-    async def control_session(
-        self,
-        session_identity: SessionIdentity,
-        event: TimedChunk,
-        *,
-        stages: list[str] | None = None,
-        should_preempt: bool = False,
-    ) -> None:
-        await self.client.control_session(
-            session_identity,
-            event,
-            stages=stages,
-            should_preempt=should_preempt,
-        )
-
-    async def close_session(self, session_identity: SessionIdentity) -> None:
-        self.feedback_by_session.pop(session_identity, None)
-        await self.client.close_session(session_identity)
-
-    def health(self) -> dict[str, JsonValue]:
-        return self.client.health()
 
 
 class AmphionLiveRealtimeAdapter(CoordinatorAdapter):
@@ -708,17 +313,9 @@ def create_realtime_deployment(
 __all__ = [
     "AMPHIONLIVE_MAX_OUTPUT_BYTES",
     "AMPHIONLIVE_MAX_OUTPUT_CHUNKS",
-    "AmphionLiveControlProxyClient",
-    "AmphionLiveOutputConverter",
     "AmphionLiveRealtimeAdapter",
-    "NATIVE_TERMINAL_COMPLETED",
-    "NATIVE_TERMINAL_CUT",
-    "TALKER_SPEAKING_CONTROL_TYPE",
-    "TalkerSpeakingFeedbackState",
     "build_session_request",
     "create_realtime_deployment",
     "decode_reference_wav_to_pcm16",
     "discover_packaged_voices",
-    "native_terminal_for_reason",
-    "sync_talker_speaking_to_thinker",
 ]
