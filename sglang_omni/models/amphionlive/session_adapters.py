@@ -95,19 +95,6 @@ def parse_prompt_language(raw_language: JsonValue) -> PromptLanguage:
         )
 
 
-def parse_string_list(
-    raw_value: JsonValue | tuple[str, ...], *, field_name: str
-) -> list[str]:
-    if raw_value is None:
-        return []
-    elif isinstance(raw_value, (list, tuple)) and all(
-        isinstance(element, str) for element in raw_value
-    ):
-        return list(raw_value)
-    else:
-        raise ValueError(f"{field_name} must be a sequence of strings")
-
-
 class AmphionLiveThinkerAdapter(
     SessionRequestsMixin, SessionResultsMixin, ARSessionAdapter
 ):
@@ -168,17 +155,6 @@ class AmphionLiveThinkerAdapter(
         )
         mode = parse_session_mode(session_parameters.get("mode"))
         language = parse_prompt_language(session_parameters.get("prompt_language"))
-        memories = parse_string_list(
-            session_parameters.get("memories"), field_name="memories"
-        )
-        account_instructions_raw = session_parameters.get("account_instructions", "")
-        if account_instructions_raw is None:
-            account_instructions = ""
-        elif isinstance(account_instructions_raw, str):
-            account_instructions = account_instructions_raw
-        else:
-            raise ValueError("account_instructions must be a string")
-
         raw_system_ids = session_parameters.get("system_ids")
         if raw_system_ids is not None:
             if not isinstance(raw_system_ids, list) or not all(
@@ -195,17 +171,8 @@ class AmphionLiveThinkerAdapter(
             else:
                 system_ids = list(raw_system_ids)
         else:
-            prompt_context = self.layout.build_session_context(
-                session_parameters,
-                mode=mode,
-                language=language,
-                memories=memories,
-                account_instructions=account_instructions,
-            )
-            selection = prompt_context.tool_selection
             system_ids = self.layout.system_token_ids(
-                prompt_context.system_text,
-                tools=selection if mode == "delegation" or selection.tools else False,
+                mode, language, session_parameters.get("instructions")
             )
 
         raw_decode = session_parameters.get("decode")

@@ -4,15 +4,10 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Mapping
 from typing import Literal, Protocol
 
-from sglang_omni.models.amphionlive.frontend_contract import (
-    FrontendContract,
-    SessionToolSelection,
-    parse_session_tools,
-)
+from sglang_omni.models.amphionlive.frontend_contract import FrontendContract
 from sglang_omni.models.amphionlive.json_fields import JsonObject
 from sglang_omni.models.amphionlive.prompt_profiles import (
     CHECKPOINT_PROMPT_PROFILES,
@@ -24,12 +19,10 @@ from sglang_omni.models.amphionlive.prompt_profiles import (
     V5_1_CONTRACT_SHA256,
     PromptLanguage,
     PromptProfile,
-    format_frontend_system_text,
     load_optional_string_mapping,
 )
 from sglang_omni.models.amphionlive.spec import AmphionLiveSpec
 
-MAX_ASSISTANT_INSTRUCTIONS_CHARS = 4000
 MAX_SESSION_INSTRUCTIONS_CHARS = 12000
 
 SessionMode = Literal["qa", "delegation"]
@@ -57,15 +50,6 @@ class ChatTemplateTokenizer(Protocol):
     def convert_tokens_to_ids(self, token: str) -> int: ...
 
 
-@dataclass(frozen=True, kw_only=True)
-class SessionPromptContext:
-    """Resolved per-session system text, tool selection, and normalized memories."""
-
-    system_text: str
-    tool_selection: SessionToolSelection
-    memories: tuple[str, ...]
-
-
 class SessionPromptLayout:
     """Chat-template prompt builder shared across Qwen3.5 9B and Qwen3 4B/1.7B."""
 
@@ -74,36 +58,23 @@ class SessionPromptLayout:
         tokenizer: ChatTemplateTokenizer,
         contract: FrontendContract,
         *,
-        assistant_instructions: str = "",
-        qa_assistant_prompt: bool = False,
-        memory_tool: bool | None = None,
         prompt_profile: PromptProfile = "9b_reproduction",
         chinese_system_prompts: Mapping[str, str] | None = None,
         delegation_prompts_v5_1: Mapping[PromptLanguage, str] | None = None,
     ) -> None:
-        if len(assistant_instructions) > MAX_ASSISTANT_INSTRUCTIONS_CHARS:
-            raise ValueError(
-                f"assistant_instructions must be at most {MAX_ASSISTANT_INSTRUCTIONS_CHARS} characters"
-            )
-        else:
-            pass
         self.tokenizer: ChatTemplateTokenizer = tokenizer
         self.contract: FrontendContract = contract
-        self.assistant_instructions: str = assistant_instructions.strip()
-        self.qa_assistant_prompt: bool = bool(qa_assistant_prompt)
         self.prompt_profile: PromptProfile = prompt_profile
         training = prompt_profile == "training"
-        self.suppress_memory_calls: bool = training and not memory_tool
-        self.display_only_memory: bool = training and memory_tool is None
-        self.frontend_tools: list[JsonObject] = [
+        self.suppress_memory_calls: bool = training
+        self.frontend_tools: list[JsonObject] = contract.frontend_tools(
+            for_context=not training
+        )
+        self.tools_without_memory: list[JsonObject] = [
             tool
-            for tool in contract.frontend_tools(for_context=not training)
-            if memory_tool
-            or self.display_only_memory
-            or (
-                isinstance(tool["function"], dict)
-                and tool["function"].get("name") != "memory"
-            )
+            for tool in self.frontend_tools
+            if isinstance(tool["function"], dict)
+            and tool["function"].get("name") != "memory"
         ]
         self.delegate_mode: str | None = (
             "steer"
@@ -143,10 +114,6 @@ class SessionPromptLayout:
         cls,
         tokenizer: ChatTemplateTokenizer,
         spec: AmphionLiveSpec,
-        *,
-        assistant_instructions: str = "",
-        qa_assistant_prompt: bool = False,
-        memory_tool: bool | None = None,
     ) -> SessionPromptLayout:
         contract = FrontendContract.from_file(
             spec.frontend_contract_path,
@@ -187,9 +154,6 @@ class SessionPromptLayout:
         return cls(
             tokenizer=tokenizer,
             contract=contract,
-            assistant_instructions=assistant_instructions,
-            qa_assistant_prompt=qa_assistant_prompt,
-            memory_tool=memory_tool,
             prompt_profile=prompt_profile,
             chinese_system_prompts=chinese_prompts,
             delegation_prompts_v5_1=delegation_overrides,
@@ -201,22 +165,10 @@ class SessionPromptLayout:
     def system_text(
         self,
         mode: SessionMode,
-        memories: Sequence[str] = (),
         *,
         language: PromptLanguage = "en",
-        account_instructions: str = "",
         instructions: str = "",
-        base_prompt: bool = True,
-        without_delegate: bool = False,
     ) -> str:
-        """Render the system prompt for a session mode, language, and operator instructions."""
-        if instructions and not base_prompt:
-            return instructions
-        elif instructions and mode == "delegation" and not without_delegate:
-            return f"{self.contract.system_prompt}\n\n{instructions}"
-        else:
-            pass
-
         if language not in SUPPORTED_PROMPT_LANGUAGES:
             raise ValueError(
                 f"prompt_language must be one of {SUPPORTED_PROMPT_LANGUAGES}"
@@ -224,18 +176,12 @@ class SessionPromptLayout:
         else:
             pass
 
-        use_qa_prompt = mode == "qa" and (
-            bool(instructions) or not self.qa_assistant_prompt
-        )
-        if use_qa_prompt:
+        if mode == "qa":
             base_text = self.contract.qa_system_prompt
-        elif mode == "delegation" and without_delegate:
-            base_text = (
-                self.contract.qa_unified_system_prompt or self.contract.qa_system_prompt
-            )
+        elif instructions:
+            return f"{self.contract.system_prompt}\n\n{instructions}"
         elif (
-            mode == "delegation"
-            and self.prompt_profile == "9b_reproduction"
+            self.prompt_profile == "9b_reproduction"
             and self.contract.protocol == "duplex_v5_1"
         ):
             base_text = self.delegation_prompts_v5_1[language]
@@ -248,74 +194,22 @@ class SessionPromptLayout:
             pass
         if instructions:
             return f"{base_text}\n\n{instructions}" if base_text else instructions
-        elif not use_qa_prompt and not self.suppress_memory_calls:
-            base_text = format_frontend_system_text(base_text, memories)
-        else:
-            pass
-
-        guideline_parts = [
-            part for part in (self.assistant_instructions, account_instructions) if part
-        ]
-        if guideline_parts:
-            guidelines = "\n\n".join(guideline_parts)
-            return f"{base_text}\n\nConversation guidelines:\n{guidelines}"
         else:
             return base_text
 
     def tool_block(
-        self,
-        tools: bool | SessionToolSelection = True,
+        self, mode: SessionMode, instructions: str
     ) -> list[JsonObject] | None:
-        """Build the tool schema list passed to apply_chat_template."""
-        if isinstance(tools, SessionToolSelection):
-            contract_tools = [
-                tool
-                for tool in self.frontend_tools
-                if isinstance(tool["function"], dict)
-                and tool["function"].get("name") not in tools.without
-            ]
-            session_entries = [tool.to_chat_tool() for tool in tools.tools]
-            return contract_tools + session_entries
-        elif tools:
-            return list(self.frontend_tools)
-        elif self.qa_assistant_prompt:
-            memory_only = [
-                tool
-                for tool in self.frontend_tools
-                if isinstance(tool["function"], dict)
-                and tool["function"].get("name") == "memory"
-            ]
-            return memory_only if memory_only else None
-        else:
+        if mode == "qa":
             return None
+        elif self.prompt_profile == "training" and not instructions:
+            return self.frontend_tools
+        else:
+            return self.tools_without_memory
 
     def system_token_ids(
-        self,
-        text: str,
-        tools: bool | SessionToolSelection = True,
+        self, mode: SessionMode, language: PromptLanguage, raw_instructions: object
     ) -> list[int]:
-        rendered = self.tokenizer.apply_chat_template(
-            [{"role": "system", "content": text}],
-            tools=self.tool_block(tools),
-            tokenize=False,
-            enable_thinking=False,
-        )
-        return self.encode_text(rendered)
-
-    def message_token_ids(self, role: str, text: str) -> list[int]:
-        return self.encode_text(f"<|im_start|>{role}\n{text}<|im_end|>")
-
-    def build_session_context(
-        self,
-        session_params: Mapping[str, object],
-        *,
-        mode: SessionMode,
-        language: PromptLanguage = "en",
-        memories: Sequence[str] = (),
-        account_instructions: str = "",
-    ) -> SessionPromptContext:
-        """Resolve per-session prompt text, tool overrides, and memories from open params."""
-        raw_instructions = session_params.get("instructions", "")
         if raw_instructions is None:
             instructions = ""
         elif (
@@ -328,54 +222,14 @@ class SessionPromptLayout:
                 f"instructions must be text of at most {MAX_SESSION_INSTRUCTIONS_CHARS} characters"
             )
 
-        raw_base_prompt = session_params.get("base_prompt", True)
-        if not isinstance(raw_base_prompt, bool) or (
-            not raw_base_prompt and not instructions
-        ):
-            raise ValueError("base_prompt=False requires non-empty instructions")
-        else:
-            base_prompt = raw_base_prompt
+        text = self.system_text(mode, language=language, instructions=instructions)
+        rendered = self.tokenizer.apply_chat_template(
+            [{"role": "system", "content": text}],
+            tools=self.tool_block(mode, instructions),
+            tokenize=False,
+            enable_thinking=False,
+        )
+        return self.encode_text(rendered)
 
-        effective_memories: tuple[str, ...] = (
-            () if instructions or self.suppress_memory_calls else tuple(memories)
-        )
-        parsed_tools = parse_session_tools(
-            session_params.get("session_tools"), self.contract
-        )
-        raw_without = session_params.get("without_tools", [])
-        contract_tool_names = {schema.name for schema in self.contract.tool_schemas}
-        if (
-            not isinstance(raw_without, list)
-            or any(
-                not isinstance(tool_name, str) or tool_name not in contract_tool_names
-                for tool_name in raw_without
-            )
-            or (raw_without and not parsed_tools)
-        ):
-            raise ValueError(
-                "without_tools must name contract tools and accompany session_tools"
-            )
-        else:
-            without_tools = frozenset(raw_without)
-
-        if instructions and self.display_only_memory:
-            without_tools = without_tools | {"memory"}
-        else:
-            pass
-        rendered_system = self.system_text(
-            mode,
-            effective_memories,
-            language=language,
-            account_instructions=account_instructions,
-            instructions=instructions,
-            base_prompt=base_prompt,
-            without_delegate="delegate" in without_tools,
-        )
-        return SessionPromptContext(
-            system_text=rendered_system,
-            tool_selection=SessionToolSelection(
-                tools=parsed_tools,
-                without=without_tools,
-            ),
-            memories=effective_memories,
-        )
+    def message_token_ids(self, role: str, text: str) -> list[int]:
+        return self.encode_text(f"<|im_start|>{role}\n{text}<|im_end|>")

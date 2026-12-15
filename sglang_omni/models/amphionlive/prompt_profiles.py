@@ -1,10 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Checkpoint prompt profiles, localized defaults and memory formatting."""
+"""Checkpoint prompt profiles and localized defaults."""
 
 from __future__ import annotations
 
 import json
-from collections.abc import Sequence
 from pathlib import Path
 from typing import Literal
 
@@ -120,28 +119,6 @@ DEFAULT_CHINESE_SYSTEM_PROMPTS: dict[str, str] = {
         "\u8f93\u5165 schema \u8c03\u7528\u3002"
     ),
 }
-
-
-def format_saved_memories(notes: Sequence[str]) -> str:
-    """Format saved memory lines appended to the delegation system prompt."""
-    normalized_notes = [" ".join(note.split()) for note in notes if note.strip()]
-    if not normalized_notes:
-        return ""
-    else:
-        bullet_lines = "\n".join(f"- {note}" for note in normalized_notes)
-        return f"Saved memories:\n{bullet_lines}"
-
-
-def format_frontend_system_text(
-    system_prompt: str,
-    memories: Sequence[str] = (),
-) -> str:
-    """Render the contract delegation prompt with optional saved memories."""
-    memories_block = format_saved_memories(memories)
-    if memories_block:
-        return f"{system_prompt}\n\n{memories_block}"
-    else:
-        return system_prompt
 
 
 def load_optional_string_mapping(path: Path) -> dict[str, str]:

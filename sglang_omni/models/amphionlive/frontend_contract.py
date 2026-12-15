@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Frontend contract validation and session tool selection."""
+"""Frontend contract validation and tool rendering."""
 
 from __future__ import annotations
 
 import hashlib
 import json
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 
 from sglang_omni.models.amphionlive.json_fields import (
@@ -207,60 +207,3 @@ class FrontendContract:
         else:
             pass
         return contract
-
-
-@dataclass(frozen=True, kw_only=True)
-class SessionToolSelection:
-    """Session-specific tool schemas paired with excluded contract tool names."""
-
-    tools: tuple[ToolSchemaSpec, ...] = ()
-    without: frozenset[str] = field(default_factory=frozenset)
-
-
-def parse_session_tools(
-    raw_tools: object,
-    contract: FrontendContract,
-) -> tuple[ToolSchemaSpec, ...]:
-    """Validate and rewrite client-declared session tools against a contract."""
-    if raw_tools is None:
-        return ()
-    elif not isinstance(raw_tools, list):
-        raise ValueError(
-            "session_tools must be a list of {name, description, parameters} objects"
-        )
-    else:
-        pass
-
-    parsed_tools: list[ToolSchemaSpec] = []
-    for raw_tool in raw_tools:
-        if not isinstance(raw_tool, Mapping):
-            raise ValueError(
-                "session_tools entries must be {name, description, parameters} objects"
-            )
-        else:
-            parsed_tools.append(ToolSchemaSpec.from_mapping(raw_tool))
-
-    reserved_names = {schema.name for schema in contract.tool_schemas}
-    declared_names = [tool.name for tool in parsed_tools]
-    if len(set(declared_names)) != len(declared_names) or (
-        reserved_names & set(declared_names)
-    ):
-        raise ValueError(
-            f"session_tools names must be unique and not in {sorted(reserved_names)}"
-        )
-    else:
-        pass
-
-    if parsed_tools and contract.tool_text_rewrites:
-        serialized = json.dumps(
-            [tool.to_function_schema() for tool in parsed_tools],
-            ensure_ascii=False,
-        )
-        for old_text, new_text in contract.tool_text_rewrites:
-            serialized = serialized.replace(old_text, new_text)
-        rewritten_raw = json.loads(serialized)
-        assert isinstance(rewritten_raw, list)
-        parsed_tools = [ToolSchemaSpec.from_mapping(entry) for entry in rewritten_raw]
-    else:
-        pass
-    return tuple(parsed_tools)
