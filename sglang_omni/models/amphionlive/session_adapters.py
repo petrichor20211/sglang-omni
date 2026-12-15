@@ -7,7 +7,6 @@ import math
 from collections.abc import Mapping
 from copy import copy
 
-import torch
 from pydantic import BaseModel
 from transformers import PreTrainedTokenizerBase
 
@@ -16,6 +15,7 @@ from sglang_omni.models.amphionlive.frame_payloads import (
     FRAME_DURATION_MS,
     MAX_SPEECH_GRACE_FRAMES,
     TALKER_SPEAKING_CONTROL_TYPE,
+    PerceptionFramePayload,
 )
 from sglang_omni.models.amphionlive.fusion import (
     DuplexHeads,
@@ -263,16 +263,14 @@ class AmphionLiveThinkerAdapter(
         else:
             pass
 
-    def extract_payload_mapping(
-        self, payload: StagePayload
-    ) -> Mapping[str, JsonValue | torch.Tensor]:
+    def extract_payload_mapping(self, payload: StagePayload) -> PerceptionFramePayload:
         if not isinstance(payload.data, Mapping):
             raise ValueError("Thinker stage payload.data must be a mapping")
         else:
             return payload.data
 
     def extract_micro_timings(
-        self, payload_mapping: Mapping[str, JsonValue | torch.Tensor]
+        self, payload_mapping: PerceptionFramePayload
     ) -> dict[str, float]:
         raw_timings = payload_mapping.get("micro_timings")
         if not isinstance(raw_timings, Mapping):
@@ -293,7 +291,7 @@ class AmphionLiveThinkerAdapter(
     def extract_vad_flags(
         self,
         state: AmphionLiveSessionState,
-        payload_mapping: Mapping[str, JsonValue | torch.Tensor],
+        payload_mapping: PerceptionFramePayload,
     ) -> tuple[bool, bool]:
         block_rms = optional_float(payload_mapping, "block_rms", 0.0)
         energy_speech = block_rms >= state.voice_rms_threshold

@@ -8,6 +8,7 @@ from collections.abc import Mapping, Sequence
 
 import numpy as np
 import torch
+from pydantic import BaseModel, StrictStr, ValidationError
 
 from sglang_omni.audio.encoder_state_pool import encode_pooled_encoder_windows
 from sglang_omni.models.amphionlive.frame_payloads import (
@@ -15,6 +16,9 @@ from sglang_omni.models.amphionlive.frame_payloads import (
     FRAME_SAMPLES,
     PCM16_AMPLITUDE_SCALE,
     PCM16_BYTES_PER_SAMPLE,
+    InsertPayload,
+    InsertRole,
+    PerceptionFramePayload,
 )
 from sglang_omni.models.amphionlive.perception_audio import (
     BlockSpeechActivity,
@@ -163,24 +167,11 @@ class PerceptionBatchMixin:
             payload = session_append.payload
 
             if chunk.modality == "text" and chunk.format == AMPHIONLIVE_INSERT_FORMAT:
-                insert_payload = parse_insert_payload(chunk.payload)
-                payload.data = {
-                    "encoder_frame": None,
-                    "block_rms": 0.0,
-                    "speech_prob": None,
-                    "is_listening_speech": False,
-                    "is_talking_over_speech": False,
-                    "frame_index": -1,
-                    "insert": insert_payload,
-                    "eos": chunk.eos,
-                    "micro_timings": {
-                        "mel_ms": 0.0,
-                        "conformer_graph_ms": 0.0,
-                        "vad_ms": 0.0,
-                        "perception_step_ms": (time.perf_counter() - step_start_s)
-                        * 1000.0,
-                    },
-                }
+                payload.data = non_audio_frame(
+                    step_start_s,
+                    eos=chunk.eos,
+                    insert=parse_insert_payload(chunk.payload),
+                )
                 results[append_index] = payload
             elif state.is_ended:
                 raise ValueError("AmphionLive perception input already ended")
@@ -209,25 +200,12 @@ class PerceptionBatchMixin:
                         else:
                             drained_frame = None
                             drained_frame_index = -1
-                        payload.data = {
-                            "encoder_frame": drained_frame,
-                            "block_rms": 0.0,
-                            "speech_prob": None,
-                            "is_listening_speech": False,
-                            "is_talking_over_speech": False,
-                            "frame_index": drained_frame_index,
-                            "insert": None,
-                            "eos": True,
-                            "micro_timings": {
-                                "mel_ms": 0.0,
-                                "conformer_graph_ms": 0.0,
-                                "vad_ms": 0.0,
-                                "perception_step_ms": (
-                                    time.perf_counter() - step_start_s
-                                )
-                                * 1000.0,
-                            },
-                        }
+                        payload.data = non_audio_frame(
+                            step_start_s,
+                            eos=True,
+                            encoder_frame=drained_frame,
+                            frame_index=drained_frame_index,
+                        )
                         results[append_index] = payload
                 elif len(raw_bytes) != FRAME_SAMPLES * PCM16_BYTES_PER_SAMPLE:
                     raise ValueError(
@@ -293,21 +271,55 @@ class PerceptionBatchMixin:
         return finalized_payloads
 
 
-def parse_insert_payload(raw_payload: object) -> dict[str, str | None]:
+class InsertRequest(BaseModel):
+    role: InsertRole
+    text: StrictStr
+    spoken: StrictStr | None = None
+
+
+def parse_insert_payload(raw_payload: object) -> InsertPayload:
     if not isinstance(raw_payload, Mapping):
         raise ValueError("amphionlive_insert payload must be a mapping")
     else:
         pass
-    role = raw_payload.get("role")
-    text = raw_payload.get("text")
-    spoken = raw_payload.get("spoken")
-    if not isinstance(role, str) or role not in ("user", "tool"):
-        raise ValueError(
-            f"amphionlive_insert role must be 'user' or 'tool', got {role!r}"
-        )
-    elif not isinstance(text, str):
-        raise ValueError("amphionlive_insert text must be a string")
-    elif spoken is not None and not isinstance(spoken, str):
-        raise ValueError("amphionlive_insert spoken must be a string or None")
-    else:
-        return {"role": role, "text": text, "spoken": spoken}
+    try:
+        request = InsertRequest.model_validate(raw_payload)
+    except ValidationError as error:
+        field_name = error.errors()[0]["loc"][0]
+        if field_name == "role":
+            raise ValueError(
+                f"amphionlive_insert role must be 'user' or 'tool', got {raw_payload.get('role')!r}"
+            ) from error
+        elif field_name == "text":
+            raise ValueError("amphionlive_insert text must be a string") from error
+        else:
+            raise ValueError(
+                "amphionlive_insert spoken must be a string or None"
+            ) from error
+    return {"role": request.role, "text": request.text, "spoken": request.spoken}
+
+
+def non_audio_frame(
+    step_start_s: float,
+    *,
+    eos: bool,
+    insert: InsertPayload | None = None,
+    encoder_frame: torch.Tensor | None = None,
+    frame_index: int = -1,
+) -> PerceptionFramePayload:
+    return {
+        "encoder_frame": encoder_frame,
+        "block_rms": 0.0,
+        "speech_prob": None,
+        "is_listening_speech": False,
+        "is_talking_over_speech": False,
+        "frame_index": frame_index,
+        "insert": insert,
+        "eos": eos,
+        "micro_timings": {
+            "mel_ms": 0.0,
+            "conformer_graph_ms": 0.0,
+            "vad_ms": 0.0,
+            "perception_step_ms": (time.perf_counter() - step_start_s) * 1000.0,
+        },
+    }

@@ -14,6 +14,7 @@ from sglang.srt.sampling.sampling_params import SamplingParams
 from transformers import PreTrainedTokenizerBase
 
 from sglang_omni.admission import ContextExhaustedError
+from sglang_omni.models.amphionlive.frame_payloads import PerceptionFramePayload
 from sglang_omni.models.amphionlive.fusion import DuplexHeads
 from sglang_omni.models.amphionlive.json_fields import optional_bool
 from sglang_omni.models.amphionlive.prefill_fusion import (
@@ -28,7 +29,6 @@ from sglang_omni.models.amphionlive.thinker_state import AmphionLiveSessionState
 from sglang_omni.proto.request import StagePayload
 from sglang_omni.proto.session import SessionIdentity, TimedChunk
 from sglang_omni.scheduling.sglang_backend.ar_session import SessionUnit
-from sglang_omni.utils.json import JsonValue
 
 
 @dataclass(kw_only=True)
@@ -135,7 +135,7 @@ class SessionRequestsMixin:
     def queue_insert_if_present(
         self,
         state: AmphionLiveSessionState,
-        payload_mapping: Mapping[str, JsonValue | torch.Tensor],
+        payload_mapping: PerceptionFramePayload,
     ) -> bool:
         raw_insert = payload_mapping.get("insert")
         if raw_insert is None:
@@ -176,7 +176,7 @@ class SessionRequestsMixin:
     def record_vad_flags(
         self,
         state: AmphionLiveSessionState,
-        payload_mapping: Mapping[str, JsonValue | torch.Tensor],
+        payload_mapping: PerceptionFramePayload,
     ) -> None:
         is_listening, is_talking_over = self.extract_vad_flags(state, payload_mapping)
         state.block_listening.append(is_listening)
