@@ -268,12 +268,10 @@ class NativeDotsTalkerBackend:
         yield_token_id = self.tokenizer.convert_tokens_to_ids(self.yield_token_text)
         if not isinstance(text_cond_end_id, int) or text_cond_end_id < 0:
             raise ValueError(f"Missing required token {TEXT_COND_END_TOKEN}")
-        else:
-            self.text_cond_end_id = text_cond_end_id
-        if not isinstance(yield_token_id, int) or yield_token_id < 0:
+        elif not isinstance(yield_token_id, int) or yield_token_id < 0:
             raise ValueError(f"Missing required token {self.yield_token_text}")
         else:
-            self.yield_token_id = yield_token_id
+            self.text_cond_end_id = text_cond_end_id
 
         # note (yutong): ARSessionBridge keeps request slots free for sessions that already hold KV.
         max_open_sessions = max(1, int(max_open_sessions))

@@ -423,7 +423,6 @@ class AmphionLiveSpec:
     """Unified AmphionLive-1.0 serving manifest loaded from amphionlive.json."""
 
     model_dir: Path
-    format_version: str = "amphionlive_export_v1"
     model_type: ModelArchitectureType
     hidden_size: int
     vocab_size: int
@@ -443,11 +442,6 @@ class AmphionLiveSpec:
     yield_audio: YieldAudioSpec | None = None
     fused_call_after_reply: bool = True
     header_frames: int = 0
-    talker_number_words: bool = True
-    dots_yield_token: str = "<|audio_gen_yield|>"
-    talker_has_trained_weights: bool = False
-    talker_bridge_enabled: bool = False
-    talker_bridge_text_scale: float = 0.0
     decode_preset: DecodePresetSpec = field(default_factory=DecodePresetSpec)
     frontend_contract_sha256: str | None = None
 
@@ -474,14 +468,6 @@ class AmphionLiveSpec:
     @property
     def frontend_contract_path(self) -> Path:
         return self.model_dir / FRONTEND_CONTRACT_FILENAME
-
-    @property
-    def talker_dir(self) -> Path:
-        return self.model_dir / "talker"
-
-    @property
-    def voices_dir(self) -> Path:
-        return self.model_dir / "voices"
 
     @classmethod
     def from_model_dir(cls, model_dir: str | Path) -> AmphionLiveSpec:
@@ -560,9 +546,6 @@ class AmphionLiveSpec:
 
         return cls(
             model_dir=resolved_dir,
-            format_version=optional_str(
-                raw_manifest, "format", "amphionlive_export_v1"
-            ),
             model_type=model_type,
             hidden_size=require_int(raw_manifest, "hidden_size"),
             vocab_size=require_int(raw_manifest, "vocab_size"),
@@ -584,21 +567,6 @@ class AmphionLiveSpec:
                 raw_manifest, "fused_call_after_reply", True
             ),
             header_frames=optional_int(raw_manifest, "header_frames", 0),
-            talker_number_words=optional_bool(
-                raw_manifest, "talker_number_words", True
-            ),
-            dots_yield_token=optional_str(
-                raw_manifest, "dots_yield_token", "<|audio_gen_yield|>"
-            ),
-            talker_has_trained_weights=optional_bool(
-                raw_manifest, "talker_has_trained_weights", False
-            ),
-            talker_bridge_enabled=optional_bool(
-                raw_manifest, "talker_bridge_enabled", False
-            ),
-            talker_bridge_text_scale=optional_float(
-                raw_manifest, "talker_bridge_text_scale", 0.0
-            ),
             decode_preset=decode_preset,
             frontend_contract_sha256=frontend_contract_sha256,
         )
