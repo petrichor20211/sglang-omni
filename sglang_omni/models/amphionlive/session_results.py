@@ -12,6 +12,7 @@ from transformers import PreTrainedTokenizerBase
 from sglang_omni.models.amphionlive.frame_payloads import (
     ReplyDoneReason,
     ThinkerFramePayload,
+    ToolRejectionPayload,
 )
 from sglang_omni.models.amphionlive.json_fields import optional_bool, optional_int
 from sglang_omni.models.amphionlive.prefill_fusion import AmphionLiveUnitRequestData
@@ -160,7 +161,8 @@ class SessionResultsMixin:
         else:
             encoder_frame = payload_mapping["encoder_frame"]
         if not self.queue_insert_if_present(state, payload_mapping):
-            payload.data = {"tool_output_rejected": True}
+            rejection: ToolRejectionPayload = {"tool_output_rejected": True}
+            payload.data = rejection
             return ARSessionPreparation(bypass_generation=True)
         elif encoder_frame is None:
             return ARSessionPreparation(bypass_generation=True)

@@ -7,8 +7,10 @@ import json
 from collections.abc import Mapping
 from typing import Literal, Protocol
 
-from sglang_omni.models.amphionlive.frontend_contract import FrontendContract
-from sglang_omni.models.amphionlive.json_fields import JsonObject
+from sglang_omni.models.amphionlive.frontend_contract import (
+    FrontendContract,
+    ToolDefinition,
+)
 from sglang_omni.models.amphionlive.prompt_profiles import (
     CHECKPOINT_PROMPT_PROFILES,
     CHINESE_PROMPTS_FILENAME,
@@ -36,7 +38,7 @@ class ChatTemplateTokenizer(Protocol):
         self,
         conversation: list[dict[str, str]],
         *,
-        tools: list[JsonObject] | None = None,
+        tools: list[ToolDefinition] | None = None,
         tokenize: bool = False,
         enable_thinking: bool = False,
     ) -> str: ...
@@ -63,16 +65,13 @@ class SessionPromptLayout:
         self.prompt_profile: PromptProfile = prompt_profile
         training = prompt_profile == "training"
         self.suppress_memory_calls: bool = training
-        self.frontend_tools: list[JsonObject] = contract.frontend_tools(
+        self.frontend_tools: list[ToolDefinition] = contract.frontend_tools(
             for_context=not training
         )
-        self.tools_without_memory: list[JsonObject] = [
-            tool
-            for tool in self.frontend_tools
-            if isinstance(tool["function"], dict)
-            and tool["function"].get("name") != "memory"
+        self.tools_without_memory: list[ToolDefinition] = [
+            tool for tool in self.frontend_tools if tool["function"]["name"] != "memory"
         ]
-        self.delegate_mode: str | None = (
+        self.delegate_mode: Literal["steer"] | None = (
             "steer"
             if not training and contract.delegate_tool_override is not None
             else None
@@ -189,7 +188,7 @@ class SessionPromptLayout:
 
     def tool_block(
         self, mode: SessionMode, instructions: str
-    ) -> list[JsonObject] | None:
+    ) -> list[ToolDefinition] | None:
         if mode == "qa":
             return None
         elif self.prompt_profile == "training" and not instructions:

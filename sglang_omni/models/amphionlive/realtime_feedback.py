@@ -3,8 +3,9 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator
 from dataclasses import dataclass
+from typing import Protocol
 
 from pydantic import JsonValue
 
@@ -93,12 +94,16 @@ async def sync_talker_speaking_to_thinker(
     feedback_state.synced_reply_id = reply_id
 
 
+class SpeechPublisher(Protocol):
+    async def __call__(self, output: OutputChunk) -> None: ...
+
+
 class AmphionLiveControlProxyClient:
     """Proxy Client for CoordinatorAdapter that relays Stage 2 talker_speaking to Stage 1."""
 
     def __init__(self, client: Client) -> None:
         self.client: Client = client
-        self.publish: Callable[[OutputChunk], Awaitable[None]]
+        self.publish: SpeechPublisher
         self.feedback_by_session: dict[SessionIdentity, TalkerSpeakingFeedbackState] = (
             {}
         )

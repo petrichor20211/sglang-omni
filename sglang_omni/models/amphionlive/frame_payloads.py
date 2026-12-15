@@ -54,6 +54,10 @@ class AmphionLiveFramePayload(TypedDict):
     micro_timings: dict[str, float]
 
 
+class ToolRejectionPayload(TypedDict):
+    tool_output_rejected: Literal[True]
+
+
 class ThinkerFramePayload(AmphionLiveFramePayload):
     eos: bool
     speech_delay_frames: int
