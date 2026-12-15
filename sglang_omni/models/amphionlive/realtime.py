@@ -51,11 +51,7 @@ from sglang_omni.serve.realtime.types import (
 )
 
 MAX_CALL_OUTPUT_CHARACTERS = 3000
-REFERENCE_AUDIO_WORKERS = ThreadPoolExecutor(
-    max_workers=2, thread_name_prefix="reference-audio"
-)
-
-
+REFERENCE_AUDIO_WORKER_COUNT = 2
 AMPHIONLIVE_MAX_OUTPUT_CHUNKS = 1024
 AMPHIONLIVE_MAX_OUTPUT_BYTES = 32 * 1024 * 1024
 
@@ -162,6 +158,8 @@ class AmphionLiveRealtimeAdapter(CoordinatorAdapter):
         client: AmphionLiveControlProxyClient,
         pipeline_config: AmphionLivePipelineConfig,
         limits: SessionLimits,
+        *,
+        reference_audio_workers: ThreadPoolExecutor | None = None,
     ) -> None:
         super().__init__(
             client,
@@ -173,6 +171,9 @@ class AmphionLiveRealtimeAdapter(CoordinatorAdapter):
             atomic_consumption=True,
             stream_eos_outputs=True,
             limits=limits,
+        )
+        self.reference_audio_workers: ThreadPoolExecutor | None = (
+            reference_audio_workers
         )
         client.publish = self.publish_speech
         self.input_lock: asyncio.Lock = asyncio.Lock()
@@ -201,7 +202,7 @@ class AmphionLiveRealtimeAdapter(CoordinatorAdapter):
         extension = config.get("sglang", {})
         if extension.get("tts_reference_audio") or extension.get("reference_audio"):
             return await asyncio.get_running_loop().run_in_executor(
-                REFERENCE_AUDIO_WORKERS, self.request_builder, config
+                self.reference_audio_workers, self.request_builder, config
             )
         else:
             return self.request_builder(config)
@@ -284,9 +285,16 @@ def create_realtime_deployment(
         )
     )
 
+    reference_audio_workers = ThreadPoolExecutor(
+        max_workers=REFERENCE_AUDIO_WORKER_COUNT, thread_name_prefix="reference-audio"
+    )
+
     def create_adapter() -> AmphionLiveRealtimeAdapter:
         return AmphionLiveRealtimeAdapter(
-            AmphionLiveControlProxyClient(client), pipeline_config, resolved_limits
+            AmphionLiveControlProxyClient(client),
+            pipeline_config,
+            resolved_limits,
+            reference_audio_workers=reference_audio_workers,
         )
 
     return RealtimeDeployment(
