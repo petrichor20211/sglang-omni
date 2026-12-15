@@ -7,12 +7,11 @@ import argparse
 import json
 import logging
 import shutil
-from collections.abc import Mapping
 from pathlib import Path
 
 import torch
 from huggingface_hub import snapshot_download
-from pydantic import JsonValue
+from pydantic import BaseModel, Field, JsonValue, StrictBool, StrictInt, StrictStr
 from safetensors import safe_open
 from safetensors.torch import load_file as load_safetensors
 from safetensors.torch import save_file as save_safetensors
@@ -77,6 +76,25 @@ ENCODER_IGNORE_PATTERNS: list[str] = [
 ]
 
 
+class BackboneShardIndex(BaseModel):
+    weight_map: dict[StrictStr, StrictStr] = Field(min_length=1)
+
+
+class BackboneConfig(BaseModel):
+    model_type: str
+    hidden_size: StrictInt
+    vocabulary_size: StrictInt = Field(alias="vocab_size")
+
+
+class DuplexConfig(BaseModel):
+    frontend_contract_sha256: StrictStr | None = None
+    speech_delay_frames: StrictInt = AmphionLiveSpec.speech_delay_frames
+    header_frames: StrictInt = AmphionLiveSpec.header_frames
+    talker_number_words: StrictBool = True
+    fused_call_after_reply: StrictBool = AmphionLiveSpec.fused_call_after_reply
+    decode_preset: dict[str, JsonValue] | None = None
+
+
 def read_json_object(json_path: Path) -> dict[str, JsonValue]:
     loaded: object = json.loads(json_path.read_text(encoding="utf-8"))
     if not isinstance(loaded, dict):
@@ -121,22 +139,16 @@ def resolve_backbone_shards(thinker_dir: Path) -> tuple[list[Path], Path | None]
     """Return the backbone weight shards and their optional index."""
     index_path = thinker_dir / "model.safetensors.index.json"
     if index_path.is_file():
-        shard_index = read_json_object(index_path)
-        raw_weight_map = shard_index.get("weight_map")
-        if not isinstance(raw_weight_map, Mapping) or not raw_weight_map:
-            raise ValueError(f"Invalid weight_map in {index_path}")
-        else:
-            shard_names = sorted(
-                {str(shard_name) for shard_name in raw_weight_map.values()}
+        shard_index = BackboneShardIndex.model_validate(read_json_object(index_path))
+        shard_names = sorted(set(shard_index.weight_map.values()))
+        shard_paths = [thinker_dir / shard_name for shard_name in shard_names]
+        missing_shard_paths = [path for path in shard_paths if not path.is_file()]
+        if missing_shard_paths:
+            raise FileNotFoundError(
+                f"Missing backbone shards referenced by {index_path}: {missing_shard_paths}"
             )
-            shard_paths = [thinker_dir / shard_name for shard_name in shard_names]
-            missing_shard_paths = [path for path in shard_paths if not path.is_file()]
-            if missing_shard_paths:
-                raise FileNotFoundError(
-                    f"Missing backbone shards referenced by {index_path}: {missing_shard_paths}"
-                )
-            else:
-                return shard_paths, index_path
+        else:
+            return shard_paths, index_path
     else:
         single_shard = thinker_dir / "model.safetensors"
         if not single_shard.is_file():
@@ -255,12 +267,12 @@ def resolve_special_token_ids(thinker_dir: Path) -> dict[str, int]:
         ("tool_close_id", "</tool_call>"),
     ):
         token_id = tokenizer.convert_tokens_to_ids(token_text)
-        if not isinstance(token_id, int) or token_id < 0:
+        if isinstance(token_id, bool) or not isinstance(token_id, int) or token_id < 0:
             raise ValueError(
                 f"Tokenizer in {thinker_dir} missing required token {token_text!r}"
             )
         else:
-            token_ids[field_name] = int(token_id)
+            token_ids[field_name] = token_id
 
     pad_token_id = tokenizer.pad_token_id
     if pad_token_id is None:
@@ -363,27 +375,27 @@ def export_hf_bundle(
     validate_talker_dir(talker_dir)
     validate_encoder_dir(encoder_dir)
 
-    backbone_config = read_json_object(thinker_dir / "config.json")
-    duplex_config = read_json_object(thinker_dir / "duplex_config.json")
+    backbone_config = BackboneConfig.model_validate(
+        read_json_object(thinker_dir / "config.json")
+    )
+    duplex_config = DuplexConfig.model_validate(
+        read_json_object(thinker_dir / "duplex_config.json")
+    )
 
-    model_type = backbone_config.get("model_type")
+    model_type = backbone_config.model_type
     if model_type not in SUPPORTED_BACKBONE_MODEL_TYPES:
         raise ValueError(
             f"Unsupported Thinker model_type {model_type!r} in {thinker_dir / 'config.json'}"
         )
     else:
         pass
-    hidden_size = int(backbone_config["hidden_size"])
-    vocabulary_size = int(backbone_config["vocab_size"])
 
     shard_paths, index_path = resolve_backbone_shards(thinker_dir)
     merged_heads, inferred_head_settings = merge_duplex_heads(thinker_dir)
     token_ids = resolve_special_token_ids(thinker_dir)
 
-    raw_expected_sha = duplex_config.get("frontend_contract_sha256")
-    expected_sha = raw_expected_sha if isinstance(raw_expected_sha, str) else None
     resolved_contract_path, contract_sha = resolve_contract_path(
-        contract_path, expected_sha
+        contract_path, duplex_config.frontend_contract_sha256
     )
 
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -418,45 +430,31 @@ def export_hf_bundle(
     else:
         voices_target.mkdir(parents=True, exist_ok=True)
 
-    speech_delay_frames = int(
-        duplex_config.get("speech_delay_frames", AmphionLiveSpec.speech_delay_frames)
-    )
-    header_frames = int(
-        duplex_config.get("header_frames", AmphionLiveSpec.header_frames)
-    )
-    talker_number_words = bool(duplex_config.get("talker_number_words", True))
-    fused_call_after_reply = bool(
-        duplex_config.get(
-            "fused_call_after_reply", AmphionLiveSpec.fused_call_after_reply
-        )
-    )
-
     manifest: dict[str, JsonValue] = {
         "format": "amphionlive_export_v1",
         "source_thinker": thinker_source,
         "source_talker": talker_source,
         "source_encoder": encoder_source,
-        "model_type": str(model_type),
-        "hidden_size": hidden_size,
-        "vocab_size": vocabulary_size,
+        "model_type": model_type,
+        "hidden_size": backbone_config.hidden_size,
+        "vocab_size": backbone_config.vocabulary_size,
         **token_ids,
-        "speech_delay_frames": speech_delay_frames,
+        "speech_delay_frames": duplex_config.speech_delay_frames,
         "user_frame_lag": DEFAULT_USER_FRAME_LAG,
         "encoder_prime_frames": DEFAULT_ENCODER_PRIME_FRAMES,
         "att_context_size": list(DEFAULT_ATT_CONTEXT_SIZE),
         **inferred_head_settings,
-        "fused_call_after_reply": fused_call_after_reply,
-        "header_frames": header_frames,
-        "talker_number_words": talker_number_words,
+        "fused_call_after_reply": duplex_config.fused_call_after_reply,
+        "header_frames": duplex_config.header_frames,
+        "talker_number_words": duplex_config.talker_number_words,
         "dots_yield_token": DOTS_YIELD_TOKEN,
         "talker_has_trained_weights": True,
         "talker_bridge_enabled": False,
         "talker_bridge_text_scale": 0.0,
         "frontend_contract_sha256": contract_sha,
     }
-    raw_preset = duplex_config.get("decode_preset")
-    if isinstance(raw_preset, Mapping):
-        manifest["decode_preset"] = dict(raw_preset)
+    if duplex_config.decode_preset is not None:
+        manifest["decode_preset"] = duplex_config.decode_preset
     else:
         pass
     (output_dir / "amphionlive.json").write_text(
@@ -669,7 +667,7 @@ def main() -> None:
             encoder_source=parsed_arguments.encoder,
             contract_path=parsed_arguments.contract,
             voices_dir=parsed_arguments.voices_dir,
-            copy_assets=bool(parsed_arguments.copy_assets),
+            copy_assets=parsed_arguments.copy_assets,
         )
     summary = verify_export_directory(parsed_arguments.output)
     print(json.dumps(summary, indent=2))
