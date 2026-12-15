@@ -152,8 +152,10 @@ class PerceptionBatchMixin:
                         [segment for _, segment, _, _ in group], dim=0
                     )
                     mel = self.mel_extractor.extract_batch(waveforms, center=True)
-                    _, _, slice_start, slice_end = group[0]
-                    features = mel[:, slice_start:slice_end, :].to(dtype=self.dtype)
+                    _, _, slice_start_mel_frame, slice_end_mel_frame = group[0]
+                    encoder_input_mel = mel[
+                        :, slice_start_mel_frame:slice_end_mel_frame, :
+                    ].to(dtype=self.dtype)
                     total_mel_ms += (time.perf_counter() - mel_start_s) * 1000.0
 
                     conformer_start_s = time.perf_counter()
@@ -167,7 +169,7 @@ class PerceptionBatchMixin:
                     )
                     encoded_cpu = (
                         self.graph_runner.replay(
-                            features,
+                            encoder_input_mel,
                             slot_ids,
                             self.state_pool.scratch_slot_id,
                         )
@@ -178,7 +180,7 @@ class PerceptionBatchMixin:
                         encoded_cpu = (
                             encode_pooled_encoder_windows(
                                 self.encoder,
-                                features,
+                                encoder_input_mel,
                                 slot_ids,
                                 self.state_pool,
                                 is_first_chunk=is_first_chunk,
@@ -209,10 +211,10 @@ class PerceptionBatchMixin:
         vad_elapsed_ms: dict[int, float] = {}
         results: list[StagePayload | None] = [None] * len(appends)
 
-        for append_index, append in enumerate(appends):
-            state = self.states[append.context.session_identity]
-            chunk = append.chunk
-            payload = append.payload
+        for append_index, session_append in enumerate(appends):
+            state = self.states[session_append.context.session_identity]
+            chunk = session_append.chunk
+            payload = session_append.payload
 
             if chunk.modality == "text" and chunk.format == AMPHIONLIVE_INSERT_FORMAT:
                 insert_payload = parse_insert_payload(chunk.payload)
@@ -300,14 +302,16 @@ class PerceptionBatchMixin:
                         (state.audio_buffer, torch.from_numpy(pcm_samples))
                     )
                     state.is_ended = chunk.eos
-                    audio_entries.append((append_index, append, state, speech_activity))
+                    audio_entries.append(
+                        (append_index, session_append, state, speech_activity)
+                    )
 
         if audio_entries:
             mel_ms, conformer_ms, encoded_slot_ids = self.encode_ready_sessions(
-                [entry[2] for entry in audio_entries]
+                [audio_entry[2] for audio_entry in audio_entries]
             )
             step_elapsed_ms = (time.perf_counter() - step_start_s) * 1000.0
-            for append_index, append, state, speech_activity in audio_entries:
+            for append_index, session_append, state, speech_activity in audio_entries:
                 if state.ready_frames:
                     encoder_frame: torch.Tensor | None = state.ready_frames.popleft()
                     frame_index = state.emitted_frame_count
@@ -316,15 +320,15 @@ class PerceptionBatchMixin:
                     encoder_frame = None
                     frame_index = -1
                 did_encode = state.encoder_slot.slot_id in encoded_slot_ids
-                append.payload.data = {
+                session_append.payload.data = {
                     "encoder_frame": encoder_frame,
                     "block_rms": speech_activity.block_rms,
-                    "speech_prob": speech_activity.speech_prob,
+                    "speech_prob": speech_activity.speech_probability,
                     "is_listening_speech": speech_activity.is_listening_speech,
                     "is_talking_over_speech": speech_activity.is_talking_over_speech,
                     "frame_index": frame_index,
                     "insert": None,
-                    "eos": append.chunk.eos,
+                    "eos": session_append.chunk.eos,
                     "micro_timings": {
                         "mel_ms": mel_ms if did_encode else 0.0,
                         "conformer_graph_ms": conformer_ms if did_encode else 0.0,
@@ -332,7 +336,7 @@ class PerceptionBatchMixin:
                         "perception_step_ms": step_elapsed_ms,
                     },
                 }
-                results[append_index] = append.payload
+                results[append_index] = session_append.payload
         else:
             pass
 

@@ -162,7 +162,9 @@ class AmphionLiveSpec:
             yield_audio = None
         elif isinstance(audio_config, dict):
             audio_settings = {
-                key: value for key, value in audio_config.items() if value is not None
+                setting_name: setting_value
+                for setting_name, setting_value in audio_config.items()
+                if setting_value is not None
             }
             audio_settings["banded"] = banded
             yield_audio = YieldAudioSpec(**audio_settings)
@@ -183,9 +185,9 @@ class AmphionLiveSpec:
             pass
 
         settings = {
-            key: value
-            for key, value in manifest.items()
-            if value is not None or key == "att_context_size"
+            setting_name: setting_value
+            for setting_name, setting_value in manifest.items()
+            if setting_value is not None or setting_name == "att_context_size"
         }
         settings.update(
             model_dir=resolved_dir, yield_audio=yield_audio, decode_preset=preset

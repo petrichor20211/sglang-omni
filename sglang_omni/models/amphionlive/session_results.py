@@ -290,8 +290,8 @@ class SessionResultsMixin:
         else:
             pass
 
-        result_time = time.perf_counter()
-        thinker_step_ms = (result_time - request_data.unit_start_seconds) * 1000.0
+        result_seconds = time.perf_counter()
+        thinker_step_ms = (result_seconds - request_data.unit_start_seconds) * 1000.0
         merged_timings: dict[str, float] = {
             **request_data.upstream_micro_timings,
             "audio_proj_ms": request_data.audio_projection_ms,
@@ -301,7 +301,7 @@ class SessionResultsMixin:
             "thinker_step_ms": thinker_step_ms,
             "build_to_prefill_ms": request_data.build_to_prefill_ms,
             "sample_to_result_ms": (
-                (result_time - request_data.last_sample_seconds) * 1000.0
+                (result_seconds - request_data.last_sample_seconds) * 1000.0
                 if request_data.last_sample_seconds is not None
                 else 0.0
             ),

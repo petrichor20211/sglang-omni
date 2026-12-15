@@ -23,7 +23,7 @@ from sglang_omni.models.amphionlive.prompt_profiles import (
 )
 from sglang_omni.models.amphionlive.spec import AmphionLiveSpec
 
-MAX_SESSION_INSTRUCTIONS_CHARS = 12000
+MAX_SESSION_INSTRUCTION_CHARACTERS = 12000
 
 SessionMode = Literal["qa", "delegation"]
 SUPPORTED_SESSION_MODES: tuple[SessionMode, ...] = ("qa", "delegation")
@@ -214,12 +214,12 @@ class SessionPromptLayout:
             instructions = ""
         elif (
             isinstance(raw_instructions, str)
-            and len(raw_instructions) <= MAX_SESSION_INSTRUCTIONS_CHARS
+            and len(raw_instructions) <= MAX_SESSION_INSTRUCTION_CHARACTERS
         ):
             instructions = raw_instructions.strip()
         else:
             raise ValueError(
-                f"instructions must be text of at most {MAX_SESSION_INSTRUCTIONS_CHARS} characters"
+                f"instructions must be text of at most {MAX_SESSION_INSTRUCTION_CHARACTERS} characters"
             )
 
         text = self.system_text(mode, language=language, instructions=instructions)

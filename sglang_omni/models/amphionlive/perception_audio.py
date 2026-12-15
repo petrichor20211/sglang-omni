@@ -43,7 +43,7 @@ class StreamingMelExtractor:
         self.hop_length_samples: int = int(feature_extractor.hop_length)
         self.n_fft: int = int(feature_extractor.n_fft)
         self.half_window_samples: int = self.n_fft // 2
-        self.win_length_samples: int = int(feature_extractor.win_length)
+        self.window_length_samples: int = int(feature_extractor.win_length)
         self.preemphasis: float = (
             float(feature_extractor.preemphasis)
             if feature_extractor.preemphasis is not None
@@ -54,7 +54,7 @@ class StreamingMelExtractor:
             device=device, dtype=torch.float32
         )
         self.hann_window: torch.Tensor = torch.hann_window(
-            self.win_length_samples,
+            self.window_length_samples,
             periodic=False,
             device=device,
             dtype=torch.float32,
@@ -83,7 +83,7 @@ class StreamingMelExtractor:
             batch_waveforms,
             self.n_fft,
             hop_length=self.hop_length_samples,
-            win_length=self.win_length_samples,
+            win_length=self.window_length_samples,
             window=self.hann_window,
             return_complex=True,
             pad_mode="constant",
@@ -101,7 +101,7 @@ class BlockSpeechActivity:
     """Speech activity decision for one 80 ms microphone block."""
 
     block_rms: float
-    speech_prob: float | None
+    speech_probability: float | None
     is_listening_speech: bool
     is_talking_over_speech: bool
 
@@ -128,7 +128,7 @@ class SpeechActivityDetector:
         if self.silero_model is None:
             return BlockSpeechActivity(
                 block_rms=block_rms,
-                speech_prob=None,
+                speech_probability=None,
                 is_listening_speech=block_rms >= LISTENING_RMS_THRESHOLD,
                 is_talking_over_speech=block_rms >= TALKING_OVER_RMS_THRESHOLD,
             )
@@ -146,7 +146,7 @@ class SpeechActivityDetector:
                 self.window_buffer = self.window_buffer[VAD_FRAME_SAMPLES:]
             return BlockSpeechActivity(
                 block_rms=block_rms,
-                speech_prob=max_probability,
+                speech_probability=max_probability,
                 is_listening_speech=(
                     max_probability >= SPEECH_PROBABILITY_THRESHOLD
                     and block_rms >= LISTENING_RMS_THRESHOLD

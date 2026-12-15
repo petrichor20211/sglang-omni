@@ -49,7 +49,7 @@ from sglang_omni.serve.realtime.types import (
     samples_to_ms,
 )
 
-MAX_CALL_OUTPUT_CHARS = 3000
+MAX_CALL_OUTPUT_CHARACTERS = 3000
 REFERENCE_AUDIO_WORKERS = ThreadPoolExecutor(
     max_workers=2, thread_name_prefix="reference-audio"
 )
@@ -231,10 +231,10 @@ class AmphionLiveRealtimeAdapter(CoordinatorAdapter):
                 raise ProtocolError(
                     "invalid_request", "function call output is blank", "item.output"
                 )
-            elif len(output) > MAX_CALL_OUTPUT_CHARS:
+            elif len(output) > MAX_CALL_OUTPUT_CHARACTERS:
                 raise ProtocolError(
                     "invalid_request",
-                    f"function call output exceeds {MAX_CALL_OUTPUT_CHARS} characters",
+                    f"function call output exceeds {MAX_CALL_OUTPUT_CHARACTERS} characters",
                     "item.output",
                 )
             else:
