@@ -42,6 +42,7 @@ from tests.unit_test.fixtures.accelerator import require_cuda
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 FRAME_BYTES = FRAME_SAMPLES * PCM16_BYTES_PER_SAMPLE
+MIN_4B_HIDDEN_SIZE = 2560
 
 
 def load_pcm16_16khz_input(wav_path: Path | None) -> bytes:
@@ -114,7 +115,7 @@ def test_live_pipeline_realtime_stream(speech: bool) -> None:
             max_sessions=2,
             idle_pause=False,
         )
-    elif spec.hidden_size >= 2560:
+    elif spec.hidden_size >= MIN_4B_HIDDEN_SIZE:
         pipeline_config = AmphionLive4BPipelineConfig(
             model_path=model_dir_env,
             max_sessions=2,
@@ -174,17 +175,19 @@ def test_live_pipeline_realtime_stream(speech: bool) -> None:
 
             realtime_text_parts: list[str] = []
             realtime_audio = bytearray()
-            realtime_yield_count = 0
             completed_unit_ids: list[str] = []
 
             def collect_realtime_event(event: dict[str, JsonValue]) -> None:
-                nonlocal realtime_yield_count
                 assert event["type"] != "error", event
                 event_type = event["type"]
                 if event_type == "response.output_audio.delta":
-                    realtime_audio.extend(base64.b64decode(str(event["delta"])))
+                    audio_delta = event["delta"]
+                    assert isinstance(audio_delta, str), event
+                    realtime_audio.extend(base64.b64decode(audio_delta))
                 elif event_type == "response.output_audio_transcript.delta":
-                    realtime_text_parts.append(str(event["delta"]))
+                    transcript_delta = event["delta"]
+                    assert isinstance(transcript_delta, str), event
+                    realtime_text_parts.append(transcript_delta)
                 elif event_type == "response.done":
                     response_body = event["response"]
                     assert isinstance(response_body, dict), event
@@ -192,13 +195,11 @@ def test_live_pipeline_realtime_stream(speech: bool) -> None:
                     details = response_body["status_details"]
                     assert isinstance(details, dict), response_body
                     reason = details["reason"]
-                    if status == "incomplete" and reason == "max_output_tokens":
-                        realtime_yield_count += 1
-                    else:
-                        assert status == "completed" and reason in (
-                            "stop",
-                            "tool_call",
-                        ), response_body
+                    assert (status, reason) in (
+                        ("incomplete", "max_output_tokens"),
+                        ("completed", "stop"),
+                        ("completed", "tool_call"),
+                    ), response_body
                 elif event_type == "sglang.unit.done":
                     unit_id = event["unit_id"]
                     assert isinstance(unit_id, str), event
