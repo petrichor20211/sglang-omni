@@ -19,7 +19,7 @@ from sglang.srt.models.qwen3_5_text import Qwen3_5ForCausalLM as SGLangQwen35For
 from sglang_omni.models.amphionlive.fusion import YIELD_CONTROL_SLOT, DuplexHeads
 from sglang_omni.models.amphionlive.reply_text import checked_tool_call
 from sglang_omni.models.amphionlive.spec import YieldAudioSpec
-from sglang_omni.models.amphionlive.thinker import (
+from sglang_omni.models.amphionlive.thinker_backbone import (
     DUPLEX_HEAD_WEIGHT_PREFIXES,
     AmphionLiveQwen3ForCausalLM,
     AmphionLiveQwen35ForCausalLM,

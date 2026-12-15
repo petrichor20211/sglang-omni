@@ -44,7 +44,7 @@ from sglang_omni.models.amphionlive.spec import (
     optional_float,
     optional_int,
 )
-from sglang_omni.models.amphionlive.thinker import AmphionLiveBackboneModel
+from sglang_omni.models.amphionlive.thinker_backbone import AmphionLiveBackboneModel
 from sglang_omni.models.amphionlive.thinker_state import (
     DEFAULT_MAX_TOOL_TOKENS,
     DEFAULT_REPLAY_MAX_FRAMES,

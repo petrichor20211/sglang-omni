@@ -35,12 +35,12 @@ from sglang_omni.models.amphionlive.spec import (
     AmphionLiveSpec,
     SessionPromptLayout,
 )
-from sglang_omni.models.amphionlive.thinker import (
+from sglang_omni.models.amphionlive.thinker import AmphionLiveThinkerRunner
+from sglang_omni.models.amphionlive.thinker_backbone import (
     AMPHIONLIVE_QWEN3_ARCH,
     AMPHIONLIVE_QWEN35_ARCH,
     HYBRID_DECODE_GRAPH_BUFFER_SLOTS,
     AmphionLiveBackboneModel,
-    AmphionLiveThinkerRunner,
     DecodeEmbeddingBufferMixin,
     register_amphionlive_models,
 )
