@@ -291,18 +291,18 @@ class SessionResultsMixin:
             pass
 
         result_time = time.perf_counter()
-        thinker_step_ms = (result_time - request_data.unit_start_time) * 1000.0
+        thinker_step_ms = (result_time - request_data.unit_start_seconds) * 1000.0
         merged_timings: dict[str, float] = {
             **request_data.upstream_micro_timings,
-            "audio_proj_ms": request_data.audio_proj_ms,
+            "audio_proj_ms": request_data.audio_projection_ms,
             "fusion_window_ms": request_data.fusion_window_ms,
             "sglang_backbone_ms": request_data.sglang_backbone_ms,
             "yield_head_ms": request_data.yield_head_ms,
             "thinker_step_ms": thinker_step_ms,
             "build_to_prefill_ms": request_data.build_to_prefill_ms,
             "sample_to_result_ms": (
-                (result_time - request_data.last_sample_time) * 1000.0
-                if request_data.last_sample_time is not None
+                (result_time - request_data.last_sample_seconds) * 1000.0
+                if request_data.last_sample_seconds is not None
                 else 0.0
             ),
             "thinker_forward_steps": float(request_data.generation_steps),
@@ -324,7 +324,7 @@ class SessionResultsMixin:
             "previous_reply_text": request_data.previous_reply_text,
             "previous_reply_done_reason": request_data.previous_reply_done_reason,
             "yield_fired": request_data.yield_fired,
-            "yield_prob": request_data.yield_prob,
+            "yield_prob": request_data.yield_probability,
             "tool_calls": [
                 parsed_call.to_payload_dict() for parsed_call in request_data.tool_calls
             ],

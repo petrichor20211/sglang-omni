@@ -50,17 +50,17 @@ class DuplexHeads(nn.Module):
         self,
         *,
         hidden_size: int,
-        encoder_dim: int,
-        fusion_dim: int,
+        encoder_dimension: int,
+        fusion_dimension: int,
         fusion_window_frames: int,
         open_user_norm: bool,
         yield_audio: YieldAudioSpec | None,
     ) -> None:
         super().__init__()
-        self.audio_proj: AudioProjector = AudioProjector(encoder_dim, hidden_size)
+        self.audio_proj: AudioProjector = AudioProjector(encoder_dimension, hidden_size)
         self.fusion: UserChannelFusion = UserChannelFusion(
             hidden_size,
-            dim=fusion_dim,
+            fusion_hidden_size=fusion_dimension,
             window_frames=fusion_window_frames,
             open_user_norm=open_user_norm,
         )
@@ -68,21 +68,21 @@ class DuplexHeads(nn.Module):
         self.control_head: nn.Linear = nn.Linear(hidden_size, CONTROL_SLOTS)
         self.audio_yield_head: CausalAudioYieldHead | None
         if yield_audio is not None:
-            if yield_audio.audio_dim != encoder_dim:
+            if yield_audio.audio_dim != encoder_dimension:
                 raise ValueError(
                     "yield audio_dim must match encoder_dim: "
-                    f"{yield_audio.audio_dim} != {encoder_dim}"
+                    f"{yield_audio.audio_dim} != {encoder_dimension}"
                 )
             else:
                 pass
             self.audio_yield_head = CausalAudioYieldHead(
                 hidden_size,
-                encoder_dim,
-                dim=yield_audio.dim,
+                encoder_dimension,
+                yield_hidden_size=yield_audio.dim,
                 window_frames=yield_audio.window_frames,
-                num_layers=yield_audio.num_layers,
-                num_heads=yield_audio.num_heads,
-                ffn_mult=yield_audio.ffn_mult,
+                layer_count=yield_audio.num_layers,
+                attention_head_count=yield_audio.num_heads,
+                feed_forward_multiplier=yield_audio.ffn_mult,
                 banded=yield_audio.banded,
                 null_hidden=yield_audio.null_hidden,
             )
@@ -109,8 +109,8 @@ class DuplexHeads(nn.Module):
             pass
         module = cls(
             hidden_size=spec.hidden_size,
-            encoder_dim=spec.encoder_dim,
-            fusion_dim=spec.fusion_dim,
+            encoder_dimension=spec.encoder_dim,
+            fusion_dimension=spec.fusion_dim,
             fusion_window_frames=spec.fusion_window_frames,
             open_user_norm=spec.open_user_norm,
             yield_audio=spec.yield_audio,

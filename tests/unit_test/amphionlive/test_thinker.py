@@ -32,20 +32,20 @@ from tests.unit_test.fixtures.accelerator import require_cuda
 def test_causal_fusion_and_yield_incremental_matches_full() -> None:
     """Step-by-step causal fusion and yield head with history must match full forward."""
     torch.manual_seed(7)
-    projector = AudioProjector(input_dim=16, hidden_size=32).eval()
+    projector = AudioProjector(input_feature_size=16, hidden_size=32).eval()
     fusion = UserChannelFusion(
         hidden_size=32,
-        dim=16,
+        fusion_hidden_size=16,
         window_frames=7,
         num_layers=2,
         num_heads=4,
-        ffn_mult=2,
+        feed_forward_multiplier=2,
         open_user_norm=False,
     ).eval()
     heads = DuplexHeads(
         hidden_size=32,
-        encoder_dim=16,
-        fusion_dim=16,
+        encoder_dimension=16,
+        fusion_dimension=16,
         fusion_window_frames=7,
         open_user_norm=False,
         yield_audio=YieldAudioSpec(
@@ -183,7 +183,7 @@ def test_duplex_head_weight_filter_and_static_decode_buffer(
     model.forward(input_ids, input_ids, batch)
     captured = forward.call_args.kwargs["input_embeds"]
     burst = torch.randn(2, 4)
-    model.set_decode_input_embeds(burst)
+    model.set_decode_input_embeddings(burst)
     model.forward(input_ids, input_ids, batch)
     assert forward.call_args.kwargs["input_embeds"].data_ptr() == captured.data_ptr()
     assert torch.equal(captured, burst)
@@ -206,8 +206,8 @@ def test_dense_static_decode_embeds_buffer_cuda_graph_replay_matches_eager(
             self.head: torch.nn.Linear = torch.nn.Linear(
                 16, 32, bias=False, device=device, dtype=torch.bfloat16
             )
-            self.pending_decode_embeds = None
-            self.decode_embeds_buffer = None
+            self.pending_decode_embeddings = None
+            self.decode_embeddings_buffer = None
 
         def get_input_embeddings(self) -> torch.nn.Embedding:
             return self.embed
@@ -226,13 +226,13 @@ def test_dense_static_decode_embeds_buffer_cuda_graph_replay_matches_eager(
 
     monkeypatch.setattr(SGLangQwen3ForCausalLM, "forward", fake_super_forward)
     model = StubDenseGraphModel().eval()
-    model.ensure_decode_embeds_buffer(4)
+    model.ensure_decode_embeddings_buffer(4)
     decode_batch = Mock(spec=ForwardBatch, forward_mode=ForwardMode.DECODE)
     input_ids = torch.tensor([3, 7], dtype=torch.long, device=device)
     positions = torch.tensor([10, 11], dtype=torch.long, device=device)
     output_buf = torch.empty((2, 32), dtype=torch.bfloat16, device=device)
 
-    model.set_decode_input_embeds(None)
+    model.set_decode_input_embeddings(None)
     stream = torch.cuda.Stream()
     stream.wait_stream(torch.cuda.current_stream())
     with torch.cuda.stream(stream):
@@ -251,7 +251,7 @@ def test_dense_static_decode_embeds_buffer_cuda_graph_replay_matches_eager(
         output_buf.copy_(captured)
 
     fused_burst = torch.randn((2, 16), device=device, dtype=torch.bfloat16)
-    model.set_decode_input_embeds(fused_burst)
+    model.set_decode_input_embeddings(fused_burst)
     graph.replay()
     torch.cuda.synchronize()
     assert (

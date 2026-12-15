@@ -43,7 +43,7 @@ class FrameCheckpoint:
     last_user: tuple[int, torch.Tensor, bool] | None = None
     evicted_user: tuple[int, torch.Tensor, bool] | None = None
     reply_token_count: int = 0
-    sent_chars: int = 0
+    sent_character_count: int = 0
     text_finished: bool = False
     speech_pending: bool = False
     was_yielded: bool = False
@@ -67,7 +67,7 @@ class FrameCheckpoint:
         reply = state.active_reply
         if reply is not None:
             self.reply_token_count = len(reply.token_ids)
-            self.sent_chars = reply.sent_chars
+            self.sent_character_count = reply.sent_character_count
             self.text_finished = reply.text_finished
             self.speech_pending = reply.speech_pending
             self.was_yielded = reply.reply_id in state.yielded_reply_ids
@@ -95,7 +95,7 @@ class FrameCheckpoint:
         reply = state.active_reply
         if reply is not None:
             del reply.token_ids[self.reply_token_count :]
-            reply.sent_chars = self.sent_chars
+            reply.sent_character_count = self.sent_character_count
             reply.text_finished = self.text_finished
             reply.speech_pending = self.speech_pending
             if not self.was_yielded:
@@ -284,7 +284,7 @@ class SessionRequestsMixin:
 
         state.pending_replay_users = None
 
-        token_in = state.prev_token_id
+        token_in = state.previous_token_id
         consumed = state.yield_consumed
         if token_in == spec.im_start_token_id:
             state.is_open = True
@@ -310,7 +310,7 @@ class SessionRequestsMixin:
             system_ids=system_ids,
             replay_users=replay_users,
             insert_ids=insert_ids,
-            token_in=token_in,
+            input_token_id=token_in,
             yield_consumed=consumed,
             is_closed_slot=is_closed_slot,
             pending_barge_frames=pending_barge_frames,
@@ -333,7 +333,7 @@ class SessionRequestsMixin:
             yield_consumed=consumed,
             unit_eos=unit_eos,
             upstream_micro_timings=self.extract_micro_timings(payload_mapping),
-            unit_start_time=unit_start_time,
+            unit_start_seconds=unit_start_time,
         )
 
     def on_abort(self, session_identity: SessionIdentity, unit: SessionUnit) -> None:

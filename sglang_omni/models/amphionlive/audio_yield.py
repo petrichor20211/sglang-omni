@@ -20,25 +20,25 @@ class CausalAudioYieldHead(nn.Module):
     def __init__(
         self,
         hidden_size: int,
-        audio_dim: int,
+        audio_feature_size: int,
         *,
-        dim: int = YieldAudioSpec.dim,
+        yield_hidden_size: int = YieldAudioSpec.dim,
         window_frames: int = YieldAudioSpec.window_frames,
-        num_layers: int = YieldAudioSpec.num_layers,
-        num_heads: int = YieldAudioSpec.num_heads,
-        ffn_mult: int = YieldAudioSpec.ffn_mult,
+        layer_count: int = YieldAudioSpec.num_layers,
+        attention_head_count: int = YieldAudioSpec.num_heads,
+        feed_forward_multiplier: int = YieldAudioSpec.ffn_mult,
         banded: bool = YieldAudioSpec.banded,
         null_hidden: bool = YieldAudioSpec.null_hidden,
     ) -> None:
         super().__init__()
         dimension_values = (
             hidden_size,
-            audio_dim,
-            dim,
+            audio_feature_size,
+            yield_hidden_size,
             window_frames,
-            num_layers,
-            num_heads,
-            ffn_mult,
+            layer_count,
+            attention_head_count,
+            feed_forward_multiplier,
         )
         if any(
             isinstance(value, bool) or not isinstance(value, int) or value < 1
@@ -49,13 +49,15 @@ class CausalAudioYieldHead(nn.Module):
             )
         else:
             pass
-        if dim % num_heads != 0:
-            raise ValueError("yield audio dim must be divisible by num_heads")
+        if yield_hidden_size % attention_head_count != 0:
+            raise ValueError(
+                "yield_hidden_size must be divisible by attention_head_count"
+            )
         else:
             pass
 
         self.window_frames: int = window_frames
-        self.num_heads: int = num_heads
+        self.attention_head_count: int = attention_head_count
         self.banded: bool = bool(banded)
         self.null_hidden: nn.Parameter | None
         if null_hidden:
@@ -64,21 +66,26 @@ class CausalAudioYieldHead(nn.Module):
             self.null_hidden = None
 
         self.audio_proj: nn.Sequential = nn.Sequential(
-            nn.LayerNorm(audio_dim),
-            nn.Linear(audio_dim, dim),
+            nn.LayerNorm(audio_feature_size),
+            nn.Linear(audio_feature_size, yield_hidden_size),
         )
         self.thinker_proj: nn.Sequential = nn.Sequential(
             nn.LayerNorm(hidden_size),
-            nn.Linear(hidden_size, dim),
+            nn.Linear(hidden_size, yield_hidden_size),
         )
         self.lookbacks: list[int] = distribute_lookback_frames(
-            window_frames - 1, num_layers
+            window_frames - 1, layer_count
         )
         self.layers: nn.ModuleList
         if self.banded:
             self.layers = nn.ModuleList(
                 [
-                    BandedWindowLayer(dim, num_heads, ffn_mult * dim, lookback_frames)
+                    BandedWindowLayer(
+                        yield_hidden_size,
+                        attention_head_count,
+                        feed_forward_multiplier * yield_hidden_size,
+                        lookback_frames,
+                    )
                     for lookback_frames in self.lookbacks
                 ]
             )
@@ -86,9 +93,9 @@ class CausalAudioYieldHead(nn.Module):
             self.layers = nn.ModuleList(
                 [
                     nn.TransformerEncoderLayer(
-                        dim,
-                        num_heads,
-                        ffn_mult * dim,
+                        yield_hidden_size,
+                        attention_head_count,
+                        feed_forward_multiplier * yield_hidden_size,
                         dropout=0.0,
                         activation="gelu",
                         batch_first=True,
@@ -98,10 +105,10 @@ class CausalAudioYieldHead(nn.Module):
                 ]
             )
         self.readout: nn.Sequential = nn.Sequential(
-            nn.LayerNorm(2 * dim),
-            nn.Linear(2 * dim, dim),
+            nn.LayerNorm(2 * yield_hidden_size),
+            nn.Linear(2 * yield_hidden_size, yield_hidden_size),
             nn.GELU(),
-            nn.Linear(dim, 1),
+            nn.Linear(yield_hidden_size, 1),
         )
         nn.init.zeros_(self.readout[-1].weight)
         nn.init.zeros_(self.readout[-1].bias)
@@ -149,7 +156,9 @@ class CausalAudioYieldHead(nn.Module):
                 base_mask = (frame_distance < 0) | (frame_distance > lookback_frames)
                 if ragged_mask is not None:
                     batch_mask = base_mask.unsqueeze(0) | ragged_mask
-                    expanded_mask = batch_mask.repeat_interleave(self.num_heads, dim=0)
+                    expanded_mask = batch_mask.repeat_interleave(
+                        self.attention_head_count, dim=0
+                    )
                     window_states = layer(window_states, src_mask=expanded_mask)
                 else:
                     window_states = layer(window_states, src_mask=base_mask)

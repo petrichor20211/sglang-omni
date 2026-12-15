@@ -83,8 +83,8 @@ def build_synthetic_hf_repos(tmp_path: Path) -> tuple[Path, Path, Path]:
     )
     heads = DuplexHeads(
         hidden_size=32,
-        encoder_dim=16,
-        fusion_dim=16,
+        encoder_dimension=16,
+        fusion_dimension=16,
         fusion_window_frames=13,
         open_user_norm=False,
         yield_audio=YieldAudioSpec(

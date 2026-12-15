@@ -40,7 +40,7 @@ class AmphionLiveSessionState:
     mode: SessionMode
     decode_preset: DecodePresetSpec
     system_ids: list[int]
-    prev_token_id: int
+    previous_token_id: int
     idle_pause: bool = False
     replay_barge_in: bool = True
     replay_max_frames: int = DEFAULT_REPLAY_MAX_FRAMES
@@ -69,7 +69,7 @@ class AmphionLiveSessionState:
     block_talking_over: list[bool] = field(default_factory=list)
     last_voice_frame: int | None = None
     answered: bool = True
-    recent_yield_probs: list[float] = field(default_factory=list)
+    recent_yield_probabilities: list[float] = field(default_factory=list)
     yield_pending: bool = False
     yields_held: int = 0
     last_confirmed_speech: tuple[int, int] | None = None
@@ -300,7 +300,7 @@ class AmphionLiveSessionState:
 
     def advance_yield_decision(
         self,
-        yield_prob: float,
+        yield_probability: float,
         *,
         speaking: bool,
         consumed: bool,
@@ -309,17 +309,17 @@ class AmphionLiveSessionState:
         """Return the speech-gated yield decision and its window score."""
         window_size = max(1, int(self.decode_preset.yield_window))
         if not consumed and speaking:
-            self.recent_yield_probs = (self.recent_yield_probs + [float(yield_prob)])[
-                -window_size:
-            ]
+            self.recent_yield_probabilities = (
+                self.recent_yield_probabilities + [float(yield_probability)]
+            )[-window_size:]
         else:
-            self.recent_yield_probs = []
+            self.recent_yield_probabilities = []
         keep_probability = 1.0
-        for probability in self.recent_yield_probs:
+        for probability in self.recent_yield_probabilities:
             keep_probability *= 1.0 - probability
         window_score = 1.0 - keep_probability
         fires = (
-            bool(self.recent_yield_probs)
+            bool(self.recent_yield_probabilities)
             and window_score >= self.decode_preset.yield_threshold
         )
 

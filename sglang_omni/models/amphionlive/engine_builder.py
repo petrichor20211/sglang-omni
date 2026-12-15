@@ -73,7 +73,7 @@ def build_prefill_token_buckets(max_open_sessions: int) -> list[int]:
     )
 
 
-def build_hybrid_decode_cuda_graph_bs(max_batch_size: int) -> list[int]:
+def build_hybrid_decode_cuda_graph_batch_sizes(max_batch_size: int) -> list[int]:
     """Build decode graph buckets up to the maximum batch size."""
     target_cap = max(1, int(max_batch_size))
     candidates = (1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 128)
@@ -149,7 +149,7 @@ class AmphionLiveThinkerEngineBuilder(
             and not bool(overrides.get("disable_cuda_graph"))
             and "cuda_graph_bs" not in self.server_args_overrides
         ):
-            overrides["cuda_graph_bs"] = build_hybrid_decode_cuda_graph_bs(
+            overrides["cuda_graph_bs"] = build_hybrid_decode_cuda_graph_batch_sizes(
                 int(overrides["cuda_graph_max_bs"])
             )
         else:
@@ -180,14 +180,18 @@ class AmphionLiveThinkerEngineBuilder(
             int(maximum_decode_batch_size or 1),
         )
         assert isinstance(model, DecodeEmbeddingBufferMixin)
-        model.ensure_decode_embeds_buffer(target_slots)
+        model.ensure_decode_embeddings_buffer(target_slots)
 
     def validate_after_model_setup(
         self, model: torch.nn.Module, server_args: ServerArgs
     ) -> None:
         assert isinstance(model, DecodeEmbeddingBufferMixin)
-        buffer = model.decode_embeds_buffer
-        model_buffer_batch_size = int(buffer.shape[0]) if buffer is not None else None
+        decode_embedding_buffer = model.decode_embeddings_buffer
+        model_buffer_batch_size = (
+            int(decode_embedding_buffer.shape[0])
+            if decode_embedding_buffer is not None
+            else None
+        )
         validate_generation_batch_policy(
             model_name=self.model_name,
             server_args=server_args,
@@ -285,11 +289,11 @@ class AmphionLiveThinkerEngineBuilder(
         server_args: ServerArgs,
         model_config: ModelConfig,
     ) -> tuple[OmniScheduler[AmphionLiveUnitRequestData], AmphionLiveThinkerRunner]:
-        hidden_output_proc = SGLangOutputProcessor(capture_hidden=True)
+        hidden_output_processor = SGLangOutputProcessor(capture_hidden=True)
         return super().build_runtime(
             model_worker=model_worker,
             model=model,
-            output_proc=hidden_output_proc,
+            output_proc=hidden_output_processor,
             tree_cache=tree_cache,
             req_to_token_pool=req_to_token_pool,
             token_to_kv_pool_allocator=token_to_kv_pool_allocator,

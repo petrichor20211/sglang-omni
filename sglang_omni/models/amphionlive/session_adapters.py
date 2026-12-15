@@ -233,7 +233,7 @@ class AmphionLiveThinkerAdapter(
             mode=mode,
             decode_preset=decode_preset,
             system_ids=system_ids,
-            prev_token_id=self.spec.pad_token_id,
+            previous_token_id=self.spec.pad_token_id,
             idle_pause=idle_pause,
             replay_barge_in=replay_barge_in,
             replay_max_frames=replay_max_frames,
