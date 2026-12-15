@@ -351,7 +351,7 @@ class UserChannelFusion(nn.Module):
                 text_embeds, user_embeds, is_closed_slot, history=stacked_history
             )
         else:
-            # Left-filling shorter session histories with window_pad matches per-session run_window exactly.
+            # note (yutong): Short histories need the same left padding as a single-session window.
             stacked_history = (
                 self.window_pad.to(device=text_embeds.device, dtype=text_embeds.dtype)
                 .view(1, 1, self.dim)

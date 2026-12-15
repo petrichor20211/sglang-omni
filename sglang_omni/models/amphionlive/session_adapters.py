@@ -542,7 +542,7 @@ class AmphionLiveThinkerAdapter(ARSessionAdapter):
         else:
             state = request_data.session_state
             assert state is not None
-        # An existing turn can still emit audio or be cut on this frame.
+        # note (yutong): An early result would miss audio or an interruption from the active turn.
         if (
             request_data.unit_eos
             or request_data.yield_fired
