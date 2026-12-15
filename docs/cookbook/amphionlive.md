@@ -126,7 +126,7 @@ At two concurrent sessions, the 9B unit miss rate exceeded the 1% limit.
 
 The default 9B row averages each metric across two fresh servers, including the per-run percentiles and underrun counts. The two 9B loads with `max_sessions: 2` ran in order on one fresh server and share its startup time and peak memory. Each smaller model ran once on a fresh server. Startup measures time from launch to a successful `/health` response. GPU memory was sampled every 250 ms from launch to shutdown. No sessions failed, and there were no admission denials, in-session rejections or pacing violations.
 
-See the [design note](../design/amphionlive_1_0.md) for the Full-Duplex-Bench accuracy and reply quality results.
+See the [design note](../design/amphionlive_1_0.md) for the Full-Duplex-Bench accuracy results.
 
 ### 9B Talker DiT cache boundary
 
