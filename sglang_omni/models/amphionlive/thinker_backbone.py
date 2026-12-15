@@ -28,11 +28,6 @@ DUPLEX_HEAD_WEIGHT_PREFIXES: tuple[str, ...] = (
 HYBRID_DECODE_GRAPH_BUFFER_SLOTS = 64
 
 
-def is_duplex_head_weight_name(weight_name: str) -> bool:
-    """Return whether a safetensors weight key belongs to duplex_heads.safetensors."""
-    return weight_name.startswith(DUPLEX_HEAD_WEIGHT_PREFIXES)
-
-
 class DecodeEmbeddingBufferMixin:
     """Share the static decode embedding buffer used during CUDA graph capture and replay."""
 
@@ -65,7 +60,7 @@ class DecodeEmbeddingBufferMixin:
     ) -> set[str] | None:
         def backbone_weights() -> Iterable[tuple[str, torch.Tensor]]:
             for weight_name, weight in weights:
-                if is_duplex_head_weight_name(weight_name):
+                if weight_name.startswith(DUPLEX_HEAD_WEIGHT_PREFIXES):
                     continue
                 elif self.hybrid_backbone and weight_name.startswith(
                     "model.language_model."
