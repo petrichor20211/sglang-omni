@@ -110,7 +110,7 @@ All three sizes default to one session on a single GPU for the 80 ms realtime SL
 
 ## Validation and benchmark summary
 
-All three sizes met the realtime targets at one concurrent session on one A100-SXM4-80GB. At two concurrent sessions, the 9B unit miss rate exceeded the 1% limit. The measured 9B capacity was one session per GPU.
+All three sizes met the realtime targets at the default of one session on a single A100-SXM4-80GB.
 
 `benchmark_duplex_serving sweep` ran at `0d1f15dc5` with Full-Duplex-Bench v1.5, profile `amphionlive-v1`, `mps: auto`, CUDA graphs and 10 ODE steps. Each load used four pairs per subset, with clean and overlap inputs for a total of 32 sessions and 5,176 units. `C` is the number of concurrent sessions on one server.
 
@@ -121,6 +121,8 @@ All three sizes met the realtime targets at one concurrent session on one A100-S
 | 9B | 2 | 2 | 11.592 | 52.56 / 83.40 / 1588.70 | 64.21 / 87.30 | 117.53 / 2074.33 | 29/44 | No | 284.32 | 32779 |
 | 4B | 1 | 1 | 0.328 | 43.81 / 50.23 / 60.53 | 43.42 / 73.09 | 57.62 / 78.43 | 4/44 | Yes | 184.22 | 23257 |
 | 1.7B | 1 | 1 | 0.270 | 41.65 / 46.93 / 57.14 | 47.77 / 64.97 | 56.89 / 71.98 | 1/44 | Yes | 302.35 | 18287 |
+
+At two concurrent sessions, the 9B unit miss rate exceeded the 1% limit.
 
 The default 9B row averages each metric across two fresh servers, including the per-run percentiles and underrun counts. The two 9B loads with `max_sessions: 2` ran in order on one fresh server and share its startup time and peak memory. Each smaller model ran once on a fresh server. Startup measures time from launch to a successful `/health` response. GPU memory was sampled every 250 ms from launch to shutdown. No sessions failed, and there were no admission denials, in-session rejections or pacing violations.
 
