@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""AmphionLive Thinker engine construction and warmup."""
+"""AmphionLive Thinker engine construction."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ from typing import ClassVar
 import torch
 from sglang.srt.arg_groups.model_override_base import resolved_view
 from sglang.srt.configs.model_config import ModelConfig
+from sglang.srt.environ import envs
 from sglang.srt.hf_transformers import get_tokenizer
 from sglang.srt.mem_cache.allocator import BaseTokenToKVPoolAllocator
 from sglang.srt.mem_cache.base_prefix_cache import BasePrefixCache
@@ -21,7 +22,6 @@ from sglang_omni.model_runner.model_worker import ModelWorker
 from sglang_omni.models.amphionlive.config import (
     EXTRA_THINKER_REQUEST_SLOTS,
     QuantizationKind,
-    thinker_server_defaults,
 )
 from sglang_omni.models.amphionlive.fusion import DuplexHeads
 from sglang_omni.models.amphionlive.prefill_fusion import AmphionLiveUnitRequestData
@@ -37,10 +37,7 @@ from sglang_omni.models.amphionlive.thinker_backbone import (
     DecodeEmbeddingBufferMixin,
     register_amphionlive_models,
 )
-from sglang_omni.models.amphionlive.thinker_warmup import (
-    DEFAULT_OPENING_SYSTEM_TOKENS,
-    ThinkerWarmupMixin,
-)
+from sglang_omni.platforms import current_platform
 from sglang_omni.scheduling.engine_factory import SGLangGenerationEngineBuilder
 from sglang_omni.scheduling.generation_batch_policy import (
     get_decode_cuda_graph_max_bs,
@@ -51,6 +48,7 @@ from sglang_omni.scheduling.sglang_backend.output_processor import SGLangOutputP
 from sglang_omni.utils.device import resolve_concrete_device
 
 DEFAULT_CONTEXT_LENGTH = 16384
+DEFAULT_OPENING_SYSTEM_TOKENS = 24
 KV_TOKENS_PER_SESSION = 4096
 EngineOverrideValue = str | int | float | bool | list[int] | list[str] | None
 
@@ -77,16 +75,13 @@ def build_hybrid_decode_cuda_graph_batch_sizes(max_batch_size: int) -> list[int]
     return capped_buckets(candidates, target_cap)
 
 
-class AmphionLiveThinkerEngineBuilder(
-    ThinkerWarmupMixin, SGLangGenerationEngineBuilder
-):
+class AmphionLiveThinkerEngineBuilder(SGLangGenerationEngineBuilder):
     """Build the SGLang-Omni Stage 1 Thinker scheduler for Qwen3.5 9B and Qwen3 4B/1.7B."""
 
     model_name: str = "AmphionLive Thinker"
     context_length: int = DEFAULT_CONTEXT_LENGTH
     supports_context_length_override: ClassVar[bool] = True
     supports_breakable_prefill_cuda_graph: bool = True
-    supports_full_prefill_cuda_graph: bool = True
     tokenizer: PreTrainedTokenizerBase
     layout: SessionPromptLayout
     heads: DuplexHeads
@@ -121,11 +116,17 @@ class AmphionLiveThinkerEngineBuilder(
         kv_token_budget = max(
             self.context_length, self.max_open_sessions * KV_TOKENS_PER_SESSION
         )
-        use_prefill_graph = (
-            self.enable_prefill_cuda_graph and not self.spec.is_hybrid_backbone
-        )
+        use_prefill_graph = self.enable_prefill_cuda_graph
         defaults: dict[str, str | int | float | bool | list[int]] = {
-            **thinker_server_defaults(self.max_open_sessions, self.quantization),
+            "max_running_requests": self.max_open_sessions
+            + EXTRA_THINKER_REQUEST_SLOTS,
+            "attention_backend": "triton",
+            "page_size": 1,
+            "disable_radix_cache": True,
+            "disable_overlap_schedule": True,
+            "chunked_prefill_size": -1,
+            "enable_return_hidden_states": True,
+            "enable_streaming_session": True,
             "max_total_tokens": kv_token_budget,
             "dtype": dtype,
             "disable_cuda_graph": not self.enable_prefill_cuda_graph,
@@ -133,11 +134,19 @@ class AmphionLiveThinkerEngineBuilder(
             "trust_remote_code": False,
             "enable_torch_compile": False,
         }
+        if self.quantization is not None:
+            defaults["quantization"] = self.quantization
+        else:
+            pass
         if use_prefill_graph:
             defaults["cuda_graph_backend_prefill"] = CudaGraphBackend.BREAKABLE
-            defaults["cuda_graph_bs_prefill"] = build_prefill_token_buckets(
-                self.max_open_sessions
-            )
+            prefill_buckets = build_prefill_token_buckets(self.max_open_sessions)
+            if self.spec.is_hybrid_backbone:
+                # note (bianyutong): The Triton GDN extend stays inside the graph only when every extend pads to a bucket with the same chunk block size.
+                prefill_buckets = sorted(set(prefill_buckets) | {16, 32})
+            else:
+                pass
+            defaults["cuda_graph_bs_prefill"] = prefill_buckets
         else:
             defaults["cuda_graph_backend_prefill"] = CudaGraphBackend.DISABLED
         return defaults
@@ -198,20 +207,18 @@ class AmphionLiveThinkerEngineBuilder(
             allowed_prefill_backends=self.allowed_prefill_cuda_graph_backends(),
         )
 
-    def customize_server_args(self, server_args: ServerArgs) -> None:
-        server_config = resolved_view(server_args)
-        if (
-            server_config.cuda_graph_config.prefill.backend == CudaGraphBackend.FULL
-            and server_config.cuda_graph_config.prefill.full_prefill_max_req is None
-        ):
-            server_config.cuda_graph_config.prefill.full_prefill_max_req = (
+    def pre_infra_setup(self, checkpoint_dir: str) -> None:
+        register_amphionlive_models()
+        if self.spec.is_hybrid_backbone:
+            envs.SGLANG_ENABLE_GDN_PREFILL_GRAPH_EXTEND.set(
+                self.enable_prefill_cuda_graph
+                and current_platform.supports_graph_captured_gdn_extend()
+            )
+            envs.SGLANG_GDN_PREFILL_GRAPH_MAX_SEQS.set(
                 self.max_open_sessions + EXTRA_THINKER_REQUEST_SLOTS
             )
         else:
             pass
-
-    def pre_infra_setup(self, checkpoint_dir: str) -> None:
-        register_amphionlive_models()
         self.tokenizer = get_tokenizer(checkpoint_dir)
         self.layout = SessionPromptLayout.from_spec(self.tokenizer, self.spec)
 
@@ -267,14 +274,10 @@ class AmphionLiveThinkerEngineBuilder(
         model_runner: ModelRunner[AmphionLiveUnitRequestData],
     ) -> None:
         self.adapter.bind_scheduler(scheduler)
-        if scheduler.server_args.skip_server_warmup:
-            return
+        if not resolved_view(scheduler.server_args).disable_cuda_graph:
+            self.runner.capture_header_fusion()
         else:
-            if not resolved_view(scheduler.server_args).disable_cuda_graph:
-                self.runner.capture_header_fusion()
-            else:
-                pass
-            self.warm_up_sessions(scheduler)
+            pass
 
     def build_runtime(
         self,

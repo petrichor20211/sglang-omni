@@ -25,8 +25,6 @@ USER_RUN_QUIET_TOLERANCE_FRAMES = 1
 @dataclass(kw_only=True)
 class DeferredOpening:
     reply_id: int | None
-    forced: bool
-    first_token_id: int | None
     text: str
     text_delta: str
     finished: bool
@@ -303,8 +301,8 @@ class AmphionLiveSessionState:
         speaking: bool,
         consumed: bool,
         user_run: int,
-    ) -> tuple[bool, float]:
-        """Return the speech-gated yield decision and its window score."""
+    ) -> bool:
+        """Return the speech-gated yield decision."""
         window_size = max(1, self.decode_preset.yield_window)
         if not consumed and speaking:
             self.recent_yield_probabilities = (
@@ -315,10 +313,9 @@ class AmphionLiveSessionState:
         keep_probability = math.prod(
             1.0 - probability for probability in self.recent_yield_probabilities
         )
-        window_score = 1.0 - keep_probability
         fires = (
             bool(self.recent_yield_probabilities)
-            and window_score >= self.decode_preset.yield_threshold
+            and 1.0 - keep_probability >= self.decode_preset.yield_threshold
         )
 
         min_speech_frames = self.decode_preset.min_user_speech_frames
@@ -361,4 +358,4 @@ class AmphionLiveSessionState:
                 pass
         else:
             pass
-        return fires, window_score
+        return fires

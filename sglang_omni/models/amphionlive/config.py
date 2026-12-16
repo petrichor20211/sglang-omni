@@ -21,7 +21,6 @@ from sglang_omni.config.schema import (
 from sglang_omni.models.amphionlive.frame_payloads import (
     AMPHIONLIVE_OUTPUT_FORMAT,
     MAX_SPEECH_GRACE_FRAMES,
-    OUTPUT_SAMPLE_RATE_HZ,
     TALKER_SPEAKING_CONTROL_TYPE,
 )
 from sglang_omni.models.amphionlive.prompt_layout import SessionMode
@@ -67,27 +66,6 @@ TALKER_GPU_MEMORY_FRACTION_4B = 0.38
 TALKER_GPU_MEMORY_FRACTION_1_7B = 0.50
 
 QuantizationKind = Literal["awq", "gptq", "fp8", "w4a16"]
-OutputSampleRateHz = Literal[48000]
-
-
-def thinker_server_defaults(
-    max_open_sessions: int, quantization: QuantizationKind | None
-) -> dict[str, str | int | bool]:
-    defaults: dict[str, str | int | bool] = {
-        "max_running_requests": max_open_sessions + EXTRA_THINKER_REQUEST_SLOTS,
-        "attention_backend": "triton",
-        "page_size": 1,
-        "disable_radix_cache": True,
-        "disable_overlap_schedule": True,
-        "chunked_prefill_size": -1,
-        "enable_return_hidden_states": True,
-        "enable_streaming_session": True,
-    }
-    if quantization is not None:
-        defaults["quantization"] = quantization
-    else:
-        pass
-    return defaults
 
 
 class AmphionLiveDecodeConfig(BaseModel):
@@ -213,7 +191,7 @@ class AmphionLivePipelineConfig(PipelineConfig):
             inputs=[
                 "input",
                 SessionControlEdgeConfig(
-                    kind="control", source="input", event=TALKER_SPEAKING_CONTROL_TYPE
+                    kind="control", source="speech", event=TALKER_SPEAKING_CONTROL_TYPE
                 ),
             ],
         ),
@@ -244,7 +222,6 @@ class AmphionLivePipelineConfig(PipelineConfig):
     default_voice: str = DEFAULT_VOICE
     default_mode: SessionMode = DEFAULT_MODE
     default_prompt_language: PromptLanguage = DEFAULT_PROMPT_LANGUAGE
-    output_sample_rate_hz: OutputSampleRateHz = OUTPUT_SAMPLE_RATE_HZ
     lead_trim_ms: int = Field(default=DEFAULT_LEAD_TRIM_MS, ge=0)
     coalesce_ms: float = Field(default=DEFAULT_COALESCE_MS, ge=0.0, le=80.0)
     enable_cuda_graph: bool = DEFAULT_ENABLE_CUDA_GRAPH
@@ -265,20 +242,18 @@ class AmphionLivePipelineConfig(PipelineConfig):
                 "enable_cuda_graph": self.enable_cuda_graph,
             }
         elif stage_name == THINKER_STAGE:
-            server_args_overrides = thinker_server_defaults(
-                self.max_sessions, self.quantization
-            )
-            server_args_overrides["max_queued_requests"] = max(
-                MIN_THINKER_MAX_QUEUED_REQUESTS,
-                self.max_sessions * QUEUED_REQUESTS_PER_SESSION,
-            )
             return {
                 "max_open_sessions": self.max_sessions,
                 "idle_pause": self.idle_pause,
                 "quantization": self.quantization,
                 "enable_prefill_cuda_graph": self.enable_cuda_graph,
                 "prefill_coalesce_wait_ms": self.coalesce_ms,
-                "server_args_overrides": server_args_overrides,
+                "server_args_overrides": {
+                    "max_queued_requests": max(
+                        MIN_THINKER_MAX_QUEUED_REQUESTS,
+                        self.max_sessions * QUEUED_REQUESTS_PER_SESSION,
+                    )
+                },
             }
         elif stage_name == FRAME_OUTPUT_STAGE:
             return {"max_open_sessions": self.max_sessions}
@@ -286,7 +261,6 @@ class AmphionLivePipelineConfig(PipelineConfig):
             return {
                 "max_open_sessions": self.max_sessions,
                 "enable_cuda_graph": self.enable_cuda_graph,
-                "output_sample_rate_hz": self.output_sample_rate_hz,
                 "enable_incremental_audio_vae": self.enable_incremental_audio_vae,
                 "lead_trim_ms": self.lead_trim_ms,
             }

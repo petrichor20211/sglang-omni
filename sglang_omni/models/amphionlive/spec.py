@@ -114,6 +114,7 @@ class AmphionLiveSpec:
     yield_audio: YieldAudioSpec | None = None
     fused_call_after_reply: StrictBool = True
     header_frames: StrictInt = 0
+    talker_number_words: StrictBool = True
     decode_preset: DecodePresetSpec = field(default_factory=DecodePresetSpec)
     frontend_contract_sha256: str | None = None
 

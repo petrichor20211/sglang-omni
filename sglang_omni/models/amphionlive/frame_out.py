@@ -75,7 +75,7 @@ class FrameOutput(SessionHooks):
                 chunk,
                 format=SPEECH_FRAME_FORMAT,
                 turn=self.turns[identity],
-                payload=dict(frame, source_seq=chunk.seq),
+                payload=frame,
             )
         )
         return payload

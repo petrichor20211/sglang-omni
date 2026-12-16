@@ -3,15 +3,12 @@
 
 from __future__ import annotations
 
-import time
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 
 import torch
 from sglang.srt.managers.schedule_batch import ScheduleBatch
-from sglang.srt.managers.scheduler import GenerationBatchResult
-from sglang.srt.model_executor.forward_batch_info import ForwardBatch, ForwardMode
+from sglang.srt.model_executor.forward_batch_info import ForwardBatch
 
-from sglang_omni.model_runner.model_worker import ModelWorker
 from sglang_omni.model_runner.prefill_inputs import (
     OmniPrefillInputs,
     attach_omni_prefill_inputs,
@@ -25,7 +22,6 @@ from sglang_omni.models.amphionlive.prefill_fusion import (
     slice_fusion_suffix,
 )
 from sglang_omni.models.amphionlive.spec import AmphionLiveSpec
-from sglang_omni.models.amphionlive.thinker_backbone import AmphionLiveQwen35ForCausalLM
 from sglang_omni.scheduling.types import SchedulerRequest
 
 
@@ -42,14 +38,11 @@ class ThinkerInputsMixin:
     """Prepare fused inputs and replay captured graphs."""
 
     decision_with_word: bool
-    forward_start_seconds: float
     fusion_history_frames: int
     header_graph: HeaderFusionGraph | None
     header_tail: list[int]
     heads: DuplexHeads
-    last_prefill_input_embeddings: torch.Tensor | None
     spec: AmphionLiveSpec
-    tp_worker: ModelWorker
 
     def before_prefill(
         self,
@@ -62,17 +55,6 @@ class ThinkerInputsMixin:
             extract_unit_request_data(scheduler_request)
             for scheduler_request in requests
         ]
-        prefill_start_seconds = time.perf_counter()
-        for unit_data in units:
-            if (
-                unit_data.prefill_plan is not None
-                and not unit_data.prefill_plan.is_materialized
-            ):
-                unit_data.build_to_prefill_ms = (
-                    prefill_start_seconds - unit_data.unit_start_seconds
-                ) * 1000.0
-            else:
-                pass
         materialize_prefill_fusion_batch(
             units,
             embed_layer=self.embedding_layer(),
@@ -95,7 +77,6 @@ class ThinkerInputsMixin:
             if len(fusion_suffixes) == 1
             else torch.cat(fusion_suffixes, dim=0)
         )
-        self.last_prefill_input_embeddings = prefill_embeddings
         attach_omni_prefill_inputs(
             forward_batch,
             OmniPrefillInputs(
@@ -103,7 +84,6 @@ class ThinkerInputsMixin:
                 input_embeds_are_projected=True,
             ),
         )
-        self.forward_start_seconds = time.perf_counter()
 
     def cleanup_prefill(
         self,
@@ -111,94 +91,7 @@ class ThinkerInputsMixin:
         schedule_batch: ScheduleBatch,
         requests: list[SchedulerRequest],
     ) -> None:
-        self.last_prefill_input_embeddings = None
         self.backbone_model().set_decode_input_embeddings(None)
-
-    def can_replay_hybrid_graph(
-        self,
-        forward_batch: ForwardBatch | None,
-    ) -> bool:
-        """Check whether a batch meets the single-token decode graph contract."""
-        if forward_batch is None:
-            return False
-        elif forward_batch.forward_mode != ForwardMode.EXTEND:
-            return False
-        elif self.last_prefill_input_embeddings is None:
-            return False
-        elif (
-            forward_batch.extend_seq_lens_cpu is None
-            or forward_batch.extend_prefix_lens_cpu is None
-            or len(forward_batch.extend_seq_lens_cpu) != forward_batch.batch_size
-            or len(forward_batch.extend_prefix_lens_cpu) != forward_batch.batch_size
-        ):
-            return False
-        elif not all(length == 1 for length in forward_batch.extend_seq_lens_cpu):
-            return False
-        elif not all(prefix > 0 for prefix in forward_batch.extend_prefix_lens_cpu):
-            return False
-        elif self.last_prefill_input_embeddings.shape[0] != forward_batch.batch_size:
-            return False
-        elif (
-            forward_batch.mamba_clear_indices is not None
-            or forward_batch.mamba_cow_src_indices is not None
-            or forward_batch.mamba_cow_dst_indices is not None
-            or forward_batch.mamba_track_indices is not None
-        ):
-            return False
-        else:
-            model = self.backbone_model()
-            if not isinstance(model, AmphionLiveQwen35ForCausalLM):
-                return False
-            elif (
-                model.decode_embeddings_buffer is None
-                or forward_batch.batch_size > model.decode_embeddings_buffer.shape[0]
-            ):
-                return False
-            else:
-                decode_runner = self.tp_worker.model_runner.decode_cuda_graph_runner
-                return (
-                    decode_runner is not None
-                    and forward_batch.batch_size <= decode_runner.max_bs
-                )
-
-    def custom_prefill_forward(
-        self,
-        forward_batch: ForwardBatch | None,
-        schedule_batch: ScheduleBatch,
-        requests: list[SchedulerRequest],
-    ) -> GenerationBatchResult | None:
-        """Route 1-token hybrid EXTEND batches through the full DECODE CUDA graph."""
-        if not self.spec.is_hybrid_backbone or not self.can_replay_hybrid_graph(
-            forward_batch
-        ):
-            return None
-        else:
-            assert forward_batch is not None
-            assert self.last_prefill_input_embeddings is not None
-            decode_batch = replace(
-                forward_batch,
-                forward_mode=ForwardMode.DECODE,
-                input_embeds=None,
-                extend_num_tokens=None,
-                extend_seq_lens=None,
-                extend_prefix_lens=None,
-                extend_start_loc=None,
-                extend_prefix_lens_cpu=None,
-                extend_seq_lens_cpu=None,
-                extend_logprob_start_lens_cpu=None,
-                mamba_prefill_track_mask_cpu=None,
-                mamba_track_seqlens=None,
-                mamba_track_seqlens_cpu=None,
-            )
-            model_runner = self.tp_worker.model_runner
-            if not model_runner.decode_cuda_graph_runner.can_run_graph(decode_batch):
-                return None
-            else:
-                pass
-            self.backbone_model().set_decode_input_embeddings(
-                self.last_prefill_input_embeddings
-            )
-            return self.tp_worker.forward_batch_generation(decode_batch)
 
     @torch.inference_mode()
     def capture_header_fusion(self) -> None:
@@ -241,7 +134,6 @@ class ThinkerInputsMixin:
         token_embedding_layer = self.embedding_layer()
         device = token_embedding_layer.weight.device
         fusion = self.heads.fusion
-        fusion_start_seconds = time.perf_counter()
         histories: list[torch.Tensor] = []
         for unit in units:
             state = unit.session_state
@@ -284,7 +176,6 @@ class ThinkerInputsMixin:
                 fused_rows, projected_rows = fusion.fuse_open_text(
                     text_embeddings, torch.cat(histories)
                 )
-        elapsed_ms = (time.perf_counter() - fusion_start_seconds) * 1000.0
         for index, unit in enumerate(units):
             state = unit.session_state
             assert state is not None
@@ -296,7 +187,6 @@ class ThinkerInputsMixin:
             unit.header_embeddings = fused_rows[index].to(
                 token_embedding_layer.weight.dtype, copy=True
             )
-            unit.fusion_window_ms += elapsed_ms
 
     def before_decode(
         self,
@@ -345,4 +235,3 @@ class ThinkerInputsMixin:
         self.backbone_model().set_decode_input_embeddings(
             rows[0] if len(rows) == 1 else torch.cat(rows)
         )
-        self.forward_start_seconds = time.perf_counter()

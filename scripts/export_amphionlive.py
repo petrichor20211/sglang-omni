@@ -28,7 +28,6 @@ from sglang_omni.models.amphionlive.talker_utils import (
     DOTS_YIELD_TOKEN,
     TEXT_COND_END_TOKEN,
     TTS_INTERLEAVE_PREFIX,
-    load_talker_manifest_flags,
 )
 
 logger = logging.getLogger(__name__)
@@ -90,7 +89,7 @@ class DuplexConfig(BaseModel):
     frontend_contract_sha256: StrictStr | None = None
     speech_delay_frames: StrictInt = AmphionLiveSpec.speech_delay_frames
     header_frames: StrictInt = AmphionLiveSpec.header_frames
-    talker_number_words: StrictBool = True
+    talker_number_words: StrictBool = AmphionLiveSpec.talker_number_words
     fused_call_after_reply: StrictBool = AmphionLiveSpec.fused_call_after_reply
     decode_preset: dict[str, JsonValue] | None = None
 
@@ -527,10 +526,9 @@ def verify_export_directory(export_dir: Path) -> dict[str, JsonValue]:
         raise ValueError("Invalid Talker prefix, text end or audio start token IDs")
     else:
         pass
-    _, _, yield_token = load_talker_manifest_flags(export_dir / "amphionlive.json")
     # note (bianyutong): Yield is a tokenizer-only marker, never an embedding lookup.
-    tokenizer.add_tokens([yield_token], special_tokens=True)
-    yield_token_id = tokenizer.convert_tokens_to_ids(yield_token)
+    tokenizer.add_tokens([DOTS_YIELD_TOKEN], special_tokens=True)
+    yield_token_id = tokenizer.convert_tokens_to_ids(DOTS_YIELD_TOKEN)
     if yield_token_id != embedding_rows:
         raise ValueError(
             f"Expected Talker yield marker at {embedding_rows}, got {yield_token_id}"

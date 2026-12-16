@@ -7,11 +7,10 @@ from transformers import AutoTokenizer
 
 from sglang_omni.admission import REQUEST_TO_TOKEN_SLOTS_RESERVED_FOR_RETAINED_KV
 from sglang_omni.model_runner.model_worker import ModelWorker
-from sglang_omni.models.amphionlive.spec import DEFAULT_MAX_PATCHES
+from sglang_omni.models.amphionlive.spec import DEFAULT_MAX_PATCHES, AmphionLiveSpec
 from sglang_omni.models.amphionlive.talker_runner import SpeechInbox, SpeechRunner
 from sglang_omni.models.amphionlive.talker_session import SpeechAdapter
 from sglang_omni.models.amphionlive.talker_utils import (
-    load_talker_manifest_flags,
     resolve_amphionlive_talker_assets,
 )
 from sglang_omni.models.amphionlive.talker_voice import AmphionLiveVoiceCache
@@ -81,8 +80,8 @@ def create_speech_engine(
 ) -> OmniScheduler:
     """Reserve one text and one feedback position per acoustic patch."""
     target = resolve_concrete_device(device, gpu_id)
-    talker, voices_dir, manifest = resolve_amphionlive_talker_assets(model_path)
-    should_spell_numbers, _, _ = load_talker_manifest_flags(manifest)
+    talker, voices_dir = resolve_amphionlive_talker_assets(model_path)
+    spec = AmphionLiveSpec.from_model_dir(model_path)
     checkpoint = str(talker)
     codec = load_dots_audio_codec(checkpoint, device=str(target))
     silence = codec.compute_initial_silence_patches(
@@ -99,7 +98,7 @@ def create_speech_engine(
             tokenizer,
             voices,
             silence,
-            should_spell_numbers=should_spell_numbers,
+            should_spell_numbers=spec.talker_number_words,
             default_voice=default_voice,
             eos_threshold=eos_threshold,
             ode_steps=ode_steps,

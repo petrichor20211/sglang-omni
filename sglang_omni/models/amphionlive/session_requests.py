@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import time
 from array import array
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -212,7 +211,6 @@ class SessionRequestsMixin:
         chunk: TimedChunk,
         payload: StagePayload,
     ) -> AmphionLiveUnitRequestData:
-        unit_start_seconds = time.perf_counter()
         state = self.states[session_identity]
         if chunk is state.opening_chunk:
             self.checkpoints[session_identity].begin(state, chunk)
@@ -332,8 +330,6 @@ class SessionRequestsMixin:
             is_closed_slot=is_closed_slot,
             yield_consumed=consumed,
             unit_eos=unit_eos,
-            upstream_micro_timings=self.extract_micro_timings(payload_mapping),
-            unit_start_seconds=unit_start_seconds,
         )
 
     def on_abort(self, session_identity: SessionIdentity, unit: SessionUnit) -> None:

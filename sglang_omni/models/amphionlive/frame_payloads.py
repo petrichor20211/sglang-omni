@@ -48,7 +48,6 @@ class PerceptionFramePayload(TypedDict):
     frame_index: int
     insert: InsertPayload | None
     eos: bool
-    micro_timings: dict[str, float]
     talker_speaking: NotRequired[bool]
     talker_speaking_reply_id: NotRequired[int | None]
 
@@ -64,19 +63,15 @@ class AmphionLiveFramePayload(TypedDict):
     frame_index: int
     reply_id: int | None
     reply_started: bool
-    reply_forced: bool
     reply_text_delta: str
     reply_text: str
     reply_finished: bool
     reply_done_reason: ReplyDoneReason | None
     previous_reply_finished: bool
-    previous_reply_id: int | None
     previous_reply_text: str
     previous_reply_done_reason: ReplyDoneReason | None
     yield_fired: bool
-    yield_prob: float
     tool_calls: list[ToolCallPayload]
-    micro_timings: dict[str, float]
 
 
 class ToolRejectionPayload(TypedDict):
@@ -86,11 +81,8 @@ class ToolRejectionPayload(TypedDict):
 class ThinkerFramePayload(AmphionLiveFramePayload):
     eos: bool
     speech_delay_frames: int
-    reply_token_id: int | None
 
 
 class TalkerStepPayload(AmphionLiveFramePayload):
-    source_seq: int
     talker_speaking: bool
     pcm_patches: list[bytes]
-    output_sample_rate_hz: int

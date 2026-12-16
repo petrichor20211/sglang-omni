@@ -8,15 +8,11 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
+import numpy.typing as npt
 import soundfile as sf
 import torch
-from pydantic import BaseModel, StrictBool, StrictInt, StrictStr
 
-from sglang_omni.models.amphionlive.frame_payloads import (
-    PCM16_AMPLITUDE_SCALE,
-    PCM16_BYTES_PER_SAMPLE,
-)
-from sglang_omni.models.amphionlive.spec import AmphionLiveSpec
+from sglang_omni.preprocessing.audio import decode_audio_bytes
 from sglang_omni.utils.audio import (
     ResampleOptions,
     cached_resample,
@@ -81,60 +77,19 @@ def high_quality_resample(
         )
 
 
-def waveform_to_pcm16_bytes(
-    waveform: torch.Tensor,
-    *,
-    source_sample_rate_hz: int,
-    target_sample_rate_hz: int,
-) -> bytes:
+def waveform_to_pcm16_bytes(waveform: torch.Tensor) -> bytes:
     mono = waveform.reshape(-1).detach().float().cpu()
-    if mono.numel() == 0:
-        return b""
-    else:
-        pass
-    if source_sample_rate_hz != target_sample_rate_hz:
-        mono = high_quality_resample(
-            mono.unsqueeze(0), source_sample_rate_hz, target_sample_rate_hz
-        )[0]
-    else:
-        pass
     clipped = mono.clamp(-1.0, 1.0).numpy()
     return (clipped * PCM16_OUTPUT_SCALE).astype("<i2").tobytes()
 
 
-class TalkerManifest(BaseModel):
-    talker_number_words: StrictBool = True
-    speech_delay_frames: StrictInt = AmphionLiveSpec.speech_delay_frames
-    dots_yield_token: StrictStr = DOTS_YIELD_TOKEN
-
-
-def load_talker_manifest_flags(
-    manifest_path: Path | None,
-) -> tuple[bool, int, str]:
-    """Read Talker settings from the bundle or use the manifest defaults."""
-    if manifest_path is None or not manifest_path.is_file():
-        manifest = TalkerManifest()
-    else:
-        manifest = TalkerManifest.model_validate_json(manifest_path.read_bytes())
-    return (
-        manifest.talker_number_words,
-        manifest.speech_delay_frames,
-        manifest.dots_yield_token,
-    )
-
-
 def resolve_amphionlive_talker_assets(
     model_path: str | Path,
-) -> tuple[Path, Path | None, Path | None]:
+) -> tuple[Path, Path | None]:
     """Locate the bundle and validate its checkpoint files."""
     root_dir = Path(model_path)
     talker_dir = root_dir / "talker"
     voices_dir = (root_dir / "voices") if (root_dir / "voices").is_dir() else None
-    manifest_path = (
-        (root_dir / "amphionlive.json")
-        if (root_dir / "amphionlive.json").is_file()
-        else None
-    )
     for filename in (
         "model.safetensors",
         "vocoder.safetensors",
@@ -146,7 +101,7 @@ def resolve_amphionlive_talker_assets(
             raise FileNotFoundError(f"Missing required talker asset: {required_path}")
         else:
             pass
-    return talker_dir, voices_dir, manifest_path
+    return talker_dir, voices_dir
 
 
 def resolve_voice_path(voice_name_or_path: str, voices_dir: Path | None) -> Path:
@@ -178,26 +133,25 @@ def resolve_voice_path(voice_name_or_path: str, voices_dir: Path | None) -> Path
     raise FileNotFoundError(f"Unknown voice {voice_name_or_path!r} in {voices_dir}")
 
 
-def load_reference_waveform_16k(audio_path: Path) -> torch.Tensor:
-    audio_array, sample_rate_hz = sf.read(
-        str(audio_path), dtype="float32", always_2d=True
-    )
-    mono = torch.from_numpy(audio_array.mean(axis=1)).contiguous()
+def load_reference_waveform_16k(reference_audio: Path | bytes) -> torch.Tensor:
+    if isinstance(reference_audio, Path):
+        audio_array, sample_rate_hz = sf.read(
+            str(reference_audio), dtype="float32", always_2d=True
+        )
+        samples = audio_array.mean(axis=1)
+    else:
+        samples, sample_rate_hz = decode_voice_clone_audio(reference_audio)
     return high_quality_resample(
-        mono.unsqueeze(0), int(sample_rate_hz), SPEAKER_SAMPLE_RATE_HZ
+        torch.from_numpy(samples).contiguous().unsqueeze(0),
+        int(sample_rate_hz),
+        SPEAKER_SAMPLE_RATE_HZ,
     )[0]
 
 
-def decode_voice_clone_pcm16(raw_bytes: bytes) -> torch.Tensor:
-    """Validate and decode a 16 kHz mono PCM16 voice sample."""
-    if len(raw_bytes) == 0 or len(raw_bytes) % PCM16_BYTES_PER_SAMPLE != 0:
-        raise ValueError("voice_sample must contain complete 16-bit PCM samples")
-    else:
-        pass
-    pcm = (
-        np.frombuffer(raw_bytes, dtype="<i2").astype(np.float32) / PCM16_AMPLITUDE_SCALE
-    )
-    duration_seconds = len(pcm) / SPEAKER_SAMPLE_RATE_HZ
+def decode_voice_clone_audio(audio_bytes: bytes) -> tuple[npt.NDArray[np.float32], int]:
+    """Decode a voice clone reference to mono samples and check its duration and loudness."""
+    samples, sample_rate_hz = decode_audio_bytes(audio_bytes)
+    duration_seconds = len(samples) / sample_rate_hz
     if not VOICE_CLONE_MIN_SECONDS <= duration_seconds <= VOICE_CLONE_MAX_SECONDS:
         raise ValueError(
             f"Voice sample duration {duration_seconds:.2f}s outside "
@@ -205,12 +159,12 @@ def decode_voice_clone_pcm16(raw_bytes: bytes) -> torch.Tensor:
         )
     else:
         pass
-    rms = float(np.sqrt(np.mean(pcm**2)))
+    rms = float(np.sqrt(np.mean(samples**2)))
     if rms < VOICE_CLONE_MIN_RMS:
         raise ValueError(f"Voice sample is too quiet (rms={rms:.5f})")
     else:
         pass
-    return torch.from_numpy(pcm)
+    return samples, sample_rate_hz
 
 
 @dataclass(kw_only=True)

@@ -68,7 +68,7 @@ Continue once this returns HTTP 200 with `"native_full_duplex":true`, `"native_u
 
 Over `ws://127.0.0.1:8080/v1/realtime`, clients speak the shared [Native Full-Duplex Protocol](../developer_reference/full_duplex_guide.md#native-full-duplex-protocol):
 
-1. Wait for `session.created`, then send `session.update` with optional `instructions` and either a packaged `session.sglang.voice` or a reference clip. If the bundle has no packaged voices, `/v1/realtime/capabilities` omits `voices`. Set `session.sglang.reference_audio` to `{"media_type":"audio/wav","data":"<base64>"}`. Use a PCM16 WAV of 1.5–12 seconds with RMS ≥ 0.005 after conversion to 16 kHz mono.
+1. Wait for `session.created`, then send `session.update` with optional `instructions` and either a packaged `session.sglang.voice` or a reference clip. If the bundle has no packaged voices, `/v1/realtime/capabilities` omits `voices`. Set `session.sglang.reference_audio` to `{"media_type":"audio/wav","data":"<base64>"}`. Use a PCM16 WAV of 1.5–12 seconds with RMS ≥ 0.005 after downmixing to mono.
 2. Wait for `session.updated`.
 3. Stream **16 kHz mono PCM16** audio in 80 ms (1,280-sample) units via `input_audio_buffer.append` with contiguous `sglang.seq` starting at `0`.
 4. Receive **48 kHz mono PCM16** speech in `response.output_audio.delta` and per-unit receipts in `sglang.unit.done`. Audio-only sessions receive transcripts in `response.output_audio_transcript.delta`. Sessions that request text receive `response.output_text.delta`.
@@ -94,8 +94,7 @@ Pipeline settings can be set in YAML or overridden on the `sgl-omni serve` comma
 | `default_voice` | `serena` | Default packaged voice when a session omits `voice` and `reference_audio`. |
 | `default_mode` | `qa` | Default session mode: `qa` (voice Q&A) or `delegation` (tool calling and coding-agent delegation). |
 | `default_prompt_language` | `en` | Default system prompt language (`en` or `zh`). |
-| `output_sample_rate_hz` | `48000` | Talker output sample rate. |
-| `enable_cuda_graph` | `true` | Enables 1-token hybrid decode CUDA graphs on 9B, dense prefill CUDA graphs on 4B/1.7B, and batched DiT CUDA graphs in the streaming Talker, with fused eager execution for uncaptured shapes. |
+| `enable_cuda_graph` | `true` | Enables Thinker prefill and decode CUDA graphs (on 9B the prefill graphs also capture the GDN layers), and batched DiT CUDA graphs in the streaming Talker, with fused eager execution for uncaptured shapes. |
 | `stages.<stage>.gpu` | `0` | GPU placement. Keep `talker` and `vocoder` on the same GPU. |
 
 All three sizes default to one session on a single GPU for the 80 ms realtime SLO. To admit more calls, set `max_sessions: 2` in YAML or pass `--max_sessions 2`. On two GPUs, set `gpu: 1` for both `talker` and `vocoder` under `stages` to run speech synthesis separately. Check the unit miss rate at the intended concurrency.

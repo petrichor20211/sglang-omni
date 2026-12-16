@@ -16,6 +16,8 @@ AmphionLive-1.0 listens to 16 kHz PCM16 input in 80 ms units while streaming 48 
 
 `sglang.unit.done` acknowledges completion of `input_route`. The `speech` node can keep synthesizing audio while the next input unit arrives. An interrupt from `input_route` preempts the active reply. At end of input, `sglang.input_audio.drained` waits for both nodes to finish.
 
+The two nodes also exchange controls. `input_route` sends `interrupt` to `speech`. `speech` sends `amphionlive.talker_speaking` to `input_route` whenever playback starts, stops or moves to a new reply, and the Thinker uses it to decide when a reply is still audible. The data edge from `input_route` to `speech` orders the two nodes, and the control edge back closes the cycle.
+
 ### Session capacity
 
 All three sizes default to `max_sessions: 1`. Set `max_sessions: 2` in YAML or pass `--max_sessions 2` to admit two sessions. To place the speech node on a second GPU, set `gpu: 1` for both `talker` and `vocoder` under `stages`.
@@ -32,7 +34,7 @@ The following modules live under `sglang_omni/models/amphionlive/`.
 | `frame_payloads.py`, `json_fields.py` | Frame constants, payload types and field validation |
 | `perception.py`, `perception_audio.py`, `perception_batch.py`, `perception_encoder.py` | Streaming mel features, speech activity, batched encoding and per-session encoder state |
 | `frontend_contract.py`, `prompt_layout.py`, `prompt_profiles.py` | Frontend validation, tool rendering and session prompts |
-| `engine_builder.py`, `thinker_backbone.py`, `thinker_warmup.py` | Thinker scheduler, Qwen model registration and graph warmup |
+| `engine_builder.py`, `thinker_backbone.py` | Thinker scheduler and Qwen model registration |
 | `thinker.py`, `thinker_inputs.py`, `thinker_phases.py`, `thinker_state.py` | Forward passes, graph inputs, reply transitions and frame history |
 | `prefill_fusion.py`, `fusion.py`, `user_fusion.py`, `audio_yield.py` | Batched audio-text fusion and causal yield prediction |
 | `session_adapters.py`, `session_requests.py`, `session_results.py`, `reply_text.py` | Session lifecycle, frame requests, reply decoding and tool calls |
@@ -40,8 +42,8 @@ The following modules live under `sglang_omni/models/amphionlive/`.
 | `talker_engine.py`, `talker_session.py`, `talker_runner.py` | dots.tts engine construction, reply state and acoustic feedback |
 | `talker_text.py`, `talker_numerals.py` | Stable text prefixes and spoken numbers |
 | `talker_voice.py`, `talker_utils.py` | Voice selection, reference audio and leading silence trimming |
-| `vocoder.py` | Streaming AudioVAE state, PCM16 chunks and reply completion |
-| `realtime.py`, `realtime_events.py`, `realtime_feedback.py` | WebSocket session setup, response events and speaking state |
+| `vocoder.py` | Streaming AudioVAE state, PCM16 chunks, reply completion and speaking controls |
+| `realtime.py`, `realtime_events.py` | WebSocket session setup, startup warmup sessions and response events |
 
 ## Frame processing
 
@@ -131,6 +133,8 @@ All 1,723 sessions completed. Self-hosted Qwen3.8-27B BF16 judged the SGLang-Omn
 
 ## Testing
 
+`tests/test_model/test_amphionlive_realtime.py` serves the 9B model end to end and runs in the full-duplex CI job. The shared stage contract tests cover the AmphionLive stages on CPU:
+
 ```bash
-CUDA_VISIBLE_DEVICES="" pytest -q tests/unit_test/amphionlive/ -m "not accelerator"
+CUDA_VISIBLE_DEVICES="" pytest -q tests/unit_test/test_stage_device_contract.py -k amphionlive
 ```

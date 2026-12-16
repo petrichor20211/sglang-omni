@@ -3,15 +3,12 @@
 
 from __future__ import annotations
 
-import base64
-import binascii
 from pathlib import Path
 
 import torch
 
 from sglang_omni.models.amphionlive.talker_utils import (
     SPEAKER_SAMPLE_RATE_HZ,
-    decode_voice_clone_pcm16,
     load_reference_waveform_16k,
     resolve_voice_path,
 )
@@ -20,7 +17,7 @@ from sglang_omni.preprocessing.cache_key import hash_bytes, reference_path_cache
 
 
 class AmphionLiveVoiceCache:
-    """Speaker embeddings of named voices, WAV paths, and PCM16 clones through the bounded shared reference cache."""
+    """Speaker embeddings of named voices, WAV paths, and uploaded reference audio through the bounded shared reference cache."""
 
     def __init__(
         self, reference_encoder: DotsReferenceEncoder, *, voices_dir: Path | None
@@ -29,32 +26,16 @@ class AmphionLiveVoiceCache:
         self.voices_dir: Path | None = voices_dir
 
     def get_speaker_embedding(
-        self, voice: str, voice_sample_pcm16: bytes | str | None = None
+        self, voice: str, reference_audio: bytes | None = None
     ) -> torch.Tensor:
-        reference_audio: Path | bytes
-        if voice_sample_pcm16 is None:
-            reference_audio = resolve_voice_path(voice, self.voices_dir)
-            reference_key = reference_path_cache_key(reference_audio)
+        reference: Path | bytes
+        if reference_audio is None:
+            reference = resolve_voice_path(voice, self.voices_dir)
+            reference_key = reference_path_cache_key(reference)
         else:
-            if isinstance(voice_sample_pcm16, str):
-                try:
-                    reference_audio = base64.b64decode(
-                        voice_sample_pcm16, validate=True
-                    )
-                except (binascii.Error, ValueError) as exc:
-                    raise ValueError("voice_sample is not valid base64") from exc
-            else:
-                reference_audio = voice_sample_pcm16
+            reference = reference_audio
             reference_key = f"clone:{hash_bytes(reference_audio)}"
-
-        def load_waveform() -> tuple[torch.Tensor, int]:
-            waveform = (
-                load_reference_waveform_16k(reference_audio)
-                if isinstance(reference_audio, Path)
-                else decode_voice_clone_pcm16(reference_audio)
-            )
-            return waveform, SPEAKER_SAMPLE_RATE_HZ
-
         return self.reference_encoder.encode_speaker_from_loader(
-            reference_key, load_waveform
+            reference_key,
+            lambda: (load_reference_waveform_16k(reference), SPEAKER_SAMPLE_RATE_HZ),
         )

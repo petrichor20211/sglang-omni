@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import logging
-import time
 
 import torch
 from transformers import PreTrainedTokenizerBase
@@ -46,7 +45,6 @@ class SessionResultsMixin:
         *,
         frame_index: int,
         eos: bool,
-        micro_timings: dict[str, float],
         reply_finished: bool = False,
         reply_id: int | None = None,
         reply_text: str = "",
@@ -57,21 +55,16 @@ class SessionResultsMixin:
             "eos": eos,
             "reply_id": reply_id,
             "reply_started": False,
-            "reply_forced": False,
             "speech_delay_frames": self.spec.speech_delay_frames,
-            "reply_token_id": None,
             "reply_text_delta": "",
             "reply_text": reply_text,
             "reply_finished": reply_finished,
             "reply_done_reason": reply_done_reason,
             "previous_reply_finished": False,
-            "previous_reply_id": None,
             "previous_reply_text": "",
             "previous_reply_done_reason": None,
             "yield_fired": False,
-            "yield_prob": 0.0,
             "tool_calls": [],
-            "micro_timings": micro_timings,
         }
 
     def early_result(
@@ -102,8 +95,6 @@ class SessionResultsMixin:
         assert state is not None and state.deferred_opening is None
         state.deferred_opening = DeferredOpening(
             reply_id=request_data.reply_id,
-            forced=request_data.reply_forced,
-            first_token_id=request_data.reply_token_id,
             text=request_data.reply_text,
             text_delta=request_data.reply_text_delta,
             finished=request_data.reply_finished,
@@ -126,9 +117,7 @@ class SessionResultsMixin:
         if opening.reply_id is not None:
             frame["reply_started"] = True
             frame["reply_id"] = opening.reply_id
-            frame["reply_forced"] = opening.forced
             frame["speech_delay_frames"] = self.spec.speech_delay_frames - 1
-            frame["reply_token_id"] = opening.first_token_id
             delta = frame["reply_text_delta"]
             frame["reply_text_delta"] = opening.text_delta + delta
             frame["reply_text"] = frame["reply_text"] or opening.text
@@ -218,7 +207,6 @@ class SessionResultsMixin:
             return payload
         else:
             pass
-        micro_timings = self.extract_micro_timings(payload_mapping)
         eos = read_bool(payload_mapping, "eos", bool(chunk.eos))
         frame_index = (
             state.frame_index
@@ -231,7 +219,6 @@ class SessionResultsMixin:
             frame = self.empty_frame_output(
                 frame_index=frame_index,
                 eos=True,
-                micro_timings=micro_timings,
                 reply_finished=True,
                 reply_id=closed_reply.reply_id,
                 reply_text=decode_tokens_text(self.tokenizer, closed_reply.token_ids),
@@ -254,7 +241,6 @@ class SessionResultsMixin:
             frame = self.empty_frame_output(
                 frame_index=frame_index,
                 eos=eos,
-                micro_timings=micro_timings,
             )
         payload.data = self.include_deferred_opening(state, frame) if eos else frame
         return payload
@@ -292,45 +278,23 @@ class SessionResultsMixin:
         else:
             pass
 
-        result_seconds = time.perf_counter()
-        thinker_step_ms = (result_seconds - request_data.unit_start_seconds) * 1000.0
-        merged_timings: dict[str, float] = {
-            **request_data.upstream_micro_timings,
-            "audio_proj_ms": request_data.audio_projection_ms,
-            "fusion_window_ms": request_data.fusion_window_ms,
-            "sglang_backbone_ms": request_data.sglang_backbone_ms,
-            "yield_head_ms": request_data.yield_head_ms,
-            "thinker_step_ms": thinker_step_ms,
-            "build_to_prefill_ms": request_data.build_to_prefill_ms,
-            "sample_to_result_ms": (
-                (result_seconds - request_data.last_sample_seconds) * 1000.0
-                if request_data.last_sample_seconds is not None
-                else 0.0
-            ),
-            "thinker_forward_steps": float(request_data.generation_steps),
-        }
         frame: ThinkerFramePayload = {
             "frame_index": request_data.frame_index,
             "eos": request_data.unit_eos,
             "reply_id": request_data.reply_id,
             "reply_started": request_data.reply_started,
-            "reply_forced": request_data.reply_forced,
             "speech_delay_frames": self.spec.speech_delay_frames,
-            "reply_token_id": request_data.reply_token_id,
             "reply_text_delta": request_data.reply_text_delta,
             "reply_text": request_data.reply_text,
             "reply_finished": request_data.reply_finished,
             "reply_done_reason": request_data.reply_done_reason,
             "previous_reply_finished": request_data.previous_reply_finished,
-            "previous_reply_id": request_data.previous_reply_id,
             "previous_reply_text": request_data.previous_reply_text,
             "previous_reply_done_reason": request_data.previous_reply_done_reason,
             "yield_fired": request_data.yield_fired,
-            "yield_prob": request_data.yield_probability,
             "tool_calls": [
                 parsed_call.to_payload_dict() for parsed_call in request_data.tool_calls
             ],
-            "micro_timings": merged_timings,
         }
         payload.data = self.include_deferred_opening(state, frame)
         if request_data.phase != "header_burst":

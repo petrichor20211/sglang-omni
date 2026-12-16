@@ -12,7 +12,9 @@ import torch
 from sglang_omni.models.amphionlive.frame_payloads import (
     AMPHIONLIVE_OUTPUT_FORMAT,
     FRAME_DURATION_MS,
+    OUTPUT_SAMPLE_RATE_HZ,
     PCM16_BYTES_PER_SAMPLE,
+    TALKER_SPEAKING_CONTROL_TYPE,
     ReplyDoneReason,
     ThinkerFramePayload,
 )
@@ -35,8 +37,9 @@ from sglang_omni.proto.session import (
     TimedChunk,
     find_session_operation,
 )
-from sglang_omni.proto.streams import INTERRUPT, control_type
+from sglang_omni.proto.streams import CONTROL, INTERRUPT, SESSION_CONTROL, control_type
 from sglang_omni.scheduling.message import IncomingMessage, OutgoingMessage
+from sglang_omni.utils.device import resolve_concrete_device
 
 
 @dataclass(kw_only=True)
@@ -56,12 +59,12 @@ class SpeechStreamMetadata(TypedDict):
 
 
 class SpeechVocoder(DotsTTSStreamingVocoder):
-    """Publish audio during long drains and finish every input frame exactly once."""
+    """Publish audio during long drains, finish every input frame exactly once and report speaking transitions to the Thinker."""
 
     lead_trim_samples: int
-    output_sample_rate_hz: int
     parked: dict[SessionIdentity, ReplyAudio]
     playout: dict[SessionIdentity, int]
+    reported_speaking: dict[SessionIdentity, tuple[bool, int | None]]
 
     def discard(self, identity: SessionIdentity) -> None:
         self.playout.pop(identity, None)
@@ -77,7 +80,10 @@ class SpeechVocoder(DotsTTSStreamingVocoder):
         operation = find_session_operation(message.data.request.metadata)
         identity = operation.session_identity
         state = self.parked.get(identity)
-        if operation.operation == "close" or (
+        if operation.operation == "close":
+            self.reported_speaking.pop(identity, None)
+            self.discard(identity)
+        elif (
             operation.operation == "control"
             and control_type(operation.chunk) == INTERRUPT
             and state is not None
@@ -92,6 +98,7 @@ class SpeechVocoder(DotsTTSStreamingVocoder):
         for identity in list(self.parked):
             self.discard(identity)
         self.playout.clear()
+        self.reported_speaking.clear()
         super().on_serving_stop()
 
     def create_stream_state(self, request_id: str) -> ReplyAudio:
@@ -156,12 +163,7 @@ class SpeechVocoder(DotsTTSStreamingVocoder):
     def stream_chunk_message(
         self, request_id: str, waveform: torch.Tensor
     ) -> OutgoingMessage:
-        pcm = waveform_to_pcm16_bytes(
-            waveform,
-            source_sample_rate_hz=DOTS_SAMPLE_RATE_HZ,
-            target_sample_rate_hz=self.output_sample_rate_hz,
-        )
-        return self.packet(request_id, pcm)
+        return self.packet(request_id, waveform_to_pcm16_bytes(waveform))
 
     def packet(self, request_id: str, pcm: bytes) -> OutgoingMessage:
         operation = self.session_appends[request_id]
@@ -188,10 +190,38 @@ class SpeechVocoder(DotsTTSStreamingVocoder):
                 or index < self.playout.get(identity, 0)
             )
         )
-        offset = self.session_unit_audio_ms[request_id]
-        duration = (
-            len(pcm) * 1000 / (PCM16_BYTES_PER_SAMPLE * self.output_sample_rate_hz)
+        reported_speaking, reported_reply_id = self.reported_speaking.get(
+            identity, (False, None)
         )
+        if speaking != reported_speaking or (
+            speaking and state.reply_id != reported_reply_id
+        ):
+            self.reported_speaking[identity] = (speaking, state.reply_id)
+            control = TimedChunk(
+                CONTROL,
+                chunk.t_start_ms,
+                0.0,
+                chunk.seq,
+                {
+                    "type": TALKER_SPEAKING_CONTROL_TYPE,
+                    "talker_speaking": speaking,
+                    "reply_id": state.reply_id,
+                },
+                format=SESSION_CONTROL,
+                turn=chunk.turn,
+            )
+            self.outbox.put(
+                OutgoingMessage(
+                    request_id=request_id,
+                    type="stream",
+                    data=control.to_dict(),
+                    metadata={"modality": CONTROL},
+                )
+            )
+        else:
+            pass
+        offset = self.session_unit_audio_ms[request_id]
+        duration = len(pcm) * 1000 / (PCM16_BYTES_PER_SAMPLE * OUTPUT_SAMPLE_RATE_HZ)
         self.session_unit_audio_ms[request_id] += duration
         packet = dict(
             frame,
@@ -201,7 +231,6 @@ class SpeechVocoder(DotsTTSStreamingVocoder):
             reply_done_reason=reason,
             talker_speaking=speaking,
             pcm_patches=[pcm] if pcm else [],
-            output_sample_rate_hz=self.output_sample_rate_hz,
             eos=eos,
         )
         if offset:
@@ -268,14 +297,14 @@ def create_speech_vocoder(
     enable_cuda_graph: bool,
     enable_incremental_audio_vae: bool,
     lead_trim_ms: int,
-    output_sample_rate_hz: int,
 ) -> SpeechVocoder:
     """Decode one patch per step, including silent history that is never played."""
-    talker, _, _ = resolve_amphionlive_talker_assets(model_path)
+    target = resolve_concrete_device(device, gpu_id)
+    talker, _ = resolve_amphionlive_talker_assets(model_path)
     vocoder = create_vocoder_executor(
         str(talker),
-        device=device,
-        gpu_id=gpu_id,
+        device=target.type,
+        gpu_id=target.index,
         optimize=enable_cuda_graph,
         enable_streaming_audio_vae_cuda_graph=enable_cuda_graph,
         enable_incremental_audio_vae=enable_incremental_audio_vae,
@@ -287,7 +316,7 @@ def create_speech_vocoder(
     )
     assert isinstance(vocoder, SpeechVocoder)
     vocoder.lead_trim_samples = round(lead_trim_ms * DOTS_SAMPLE_RATE_HZ / 1000)
-    vocoder.output_sample_rate_hz = output_sample_rate_hz
     vocoder.parked = {}
     vocoder.playout = {}
+    vocoder.reported_speaking = {}
     return vocoder

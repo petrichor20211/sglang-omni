@@ -8,7 +8,6 @@ ode_steps: 10
 quantization: null
 idle_pause: false
 default_voice: serena
-output_sample_rate_hz: 48000
 lead_trim_ms: 160
 enable_cuda_graph: true
 

@@ -107,7 +107,7 @@ class SpeechAdapter(ARSessionAdapter):
             stream=True,
             speaker_embedding=self.voices.get_speaker_embedding(
                 session_parameters.get("voice") or self.default_voice,
-                session_parameters.get("voice_sample_pcm16"),
+                session_parameters.get("reference_audio"),
             ),
             speaker_scale=DEFAULT_SPEAKER_SCALE,
             guidance_scale=DEFAULT_GUIDANCE_SCALE,
