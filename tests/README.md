@@ -174,11 +174,6 @@ tests/
     │   ├── test_moe_checkpoint.py
     │   ├── test_realtime.py
     │   └── test_runner.py
-    ├── amphionlive/
-    │   ├── test_export.py
-    │   ├── test_realtime.py
-    │   ├── test_talker.py
-    │   └── test_thinker.py
     ├── personaplex/
     │   ├── test_code2wav_stream.py
     │   ├── test_depformer.py
@@ -392,6 +387,7 @@ Relevant model CI ownership:
   before the 400 ms unit completes, the tail pads to one unit, and the second
   session replays the first byte for byte. Marked `accelerator`; skipped
   without the checkpoint or `haru-speech`.
+- `test_amphionlive_realtime.py`: assembles an AmphionLive-1.0 9B bundle from the `AmphionLive/AmphionLive-1.0-9B`, `AmphionLive/AmphionLive-1.0-Talker` and `nvidia/nemotron-3.5-asr-streaming-0.6b` snapshots in the HF cache, starts `sglang_omni.cli serve` with `examples/configs/amphionlive_9b.yaml` and `--enable-realtime`, then streams a spoken question and a silent clip with a partial last unit over `/v1/realtime`: every unit gets one receipt in order, the session drains and closes, and the question gets a transcript and audio. The full-duplex job of `test-duplex-ci.yaml` runs it after Full-Duplex-Bench, and `omni-ci.yaml` prefetches the three repositories. Marked `accelerator` and `benchmark`, so the accelerator unit-test lane skips it; skipped when a snapshot is not cached.
 - `utils.py`: shared fixture/helpers for talker/TTS WER CI —
   stops the upstream model server, runs `delete_gpu_process.sh --kill-orphans`, then launches
   a Qwen3-ASR router. It also owns the WER ASR concurrency constant
@@ -971,8 +967,6 @@ that happened to contain an older version of the test.
   decode CUDA graph and how conversations borrow codec streams and prompts.
   Tests run on CPU without model weights and require SGLang and `haru-speech`,
   but do not start an engine.
-
-- `unit_test/amphionlive/`: AmphionLive-1.0 80 ms full-duplex HF bundle export, pipeline config and `/v1/realtime` adapter, causal audio-text fusion and barge-in yield head, talker trimming and numeral normalization, and synthetic-weights dense CUDA graph replay (`accelerator`) tests. Non-accelerator tests run on CPU without model weights (`test_thinker.py` requires SGLang). Live multi-process server smoke coverage lives in `test_model/test_amphionlive_realtime.py`.
 
 - `unit_test/nemotron_voicechat/`: NemotronLabs VoiceChat request frame-count
   contract (thinker tokens vs talker steps), streaming code2wav equivalence

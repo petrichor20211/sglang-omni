@@ -99,6 +99,18 @@ jobs:
           OMNI_CI_MAX_ATTEMPTS: "1"
           TORCHINDUCTOR_CACHE_DIR: ${{ env.OMNI_CI_HOME }}/.torchinductor
 
+      - name: Run AmphionLive realtime
+        shell: bash
+        run: |
+          source omni/bin/activate
+          export PYTHONPATH=$PWD
+          bash .github/scripts/run_flaky_pytest.sh \
+            pytest tests/test_model/test_amphionlive_realtime.py -v -s -x
+        env:
+          HF_ENDPOINT: https://huggingface.co
+          OMNI_CI_MAX_ATTEMPTS: "1"
+          TORCHINDUCTOR_CACHE_DIR: ${{ env.OMNI_CI_HOME }}/.torchinductor
+
       - name: Post-stage cleanup
         if: always()
         uses: ./.github/actions/omni-post-stage
