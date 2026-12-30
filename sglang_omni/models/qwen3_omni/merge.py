@@ -266,6 +266,11 @@ def prune_preprocessing_for_thinker(
     }
 
 
+def raw_stop_token_ids(tokenizer: PreTrainedTokenizerBase) -> set[int]:
+    vocab = tokenizer.get_added_vocab()
+    return {vocab["<|im_end|>"], vocab["<|endoftext|>"]}
+
+
 def decode_events(
     *,
     thinker_out: ThinkerOutput,
@@ -273,6 +278,7 @@ def decode_events(
     tokenizer: "PreTrainedTokenizerBase",
     eos_token_id: int | None,
     step: int,
+    skip_special_tokens: bool = True,
 ) -> Iterable[Qwen3OmniEvent]:
     output_ids = thinker_out.get("output_ids", [])
     if not output_ids:
@@ -292,12 +298,21 @@ def decode_events(
     is_final = bool(thinker_out.get("is_final"))
 
     if is_final:
-        tokens = [
-            int(t)
-            for t in output_ids
-            if eos_token_id is None or int(t) != int(eos_token_id)
-        ]
-        text = tokenizer.decode(tokens, skip_special_tokens=True) if tokens else ""
+        if skip_special_tokens:
+            tokens = [
+                int(t)
+                for t in output_ids
+                if eos_token_id is None or int(t) != int(eos_token_id)
+            ]
+        elif output_ids[-1] in raw_stop_token_ids(tokenizer):
+            tokens = output_ids[:-1]
+        else:
+            tokens = output_ids
+        text = (
+            tokenizer.decode(tokens, skip_special_tokens=skip_special_tokens)
+            if tokens
+            else ""
+        )
         stream_state["token_ids"] = tokens
         stream_state["text"] = text
         return [

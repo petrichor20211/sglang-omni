@@ -101,6 +101,7 @@ class TranscriptionChunkProbabilities(BaseModel):
 class SglExt(BaseModel):
     """Response-level extension fields outside the OpenAI schema."""
 
+    skip_special_tokens: bool | None = None
     spec_tokens_details: SpecTokensDetails | None = None
     n_best: list[TranscriptionHypothesis] | None = None
     no_speech_prob: float | None = None
@@ -115,6 +116,7 @@ class SglExt(BaseModel):
     ) -> dict[str, object]:
         data = handler(self)
         for field_name in (
+            "skip_special_tokens",
             "spec_tokens_details",
             "n_best",
             "no_speech_prob",
@@ -137,6 +139,7 @@ def build_sglext(
     language_probability: float | None = None,
     language: str | None = None,
     chunk_probabilities: list[TranscriptionChunkProbabilities] | None = None,
+    skip_special_tokens: bool | None = None,
 ) -> SglExt | None:
     details = (
         SpecTokensDetails(**spec_tokens_details)
@@ -146,6 +149,7 @@ def build_sglext(
     resolved_chunk_probabilities = chunk_probabilities or None
     if (
         details is None
+        and skip_special_tokens is None
         and n_best is None
         and no_speech_prob is None
         and language_probability is None
@@ -155,6 +159,7 @@ def build_sglext(
         return None
     else:
         return SglExt(
+            skip_special_tokens=skip_special_tokens,
             spec_tokens_details=details,
             n_best=n_best,
             no_speech_prob=no_speech_prob,
@@ -242,6 +247,7 @@ class ChatCompletionRequest(BaseModel):
     beam_search_early_stopping: bool | str | None = None
     logprobs: bool | None = None
     enable_thinking: bool | None = None
+    skip_special_tokens: bool = Field(default=True, strict=True)
 
     # Streaming
     stream: bool = False

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
@@ -40,6 +41,20 @@ def patch_sampling_validation(monkeypatch: pytest.MonkeyPatch) -> None:
         "sglang.srt.sampling.sampling_params.SamplingParams.verify",
         lambda self, vocab_size: None,
     )
+
+
+def test_raw_chat_stops_on_both_tokenizer_markers() -> None:
+    tokenizer = Mock()
+    tokenizer.get_added_vocab.return_value = {"<|im_end|>": 23, "<|endoftext|>": 31}
+    request = build_sglang_thinker_request(
+        make_qwen_state(),
+        params={"skip_special_tokens": False, "stop_token_ids": [17]},
+        tokenizer=tokenizer,
+        vocab_size=256,
+        capture_prompt_hidden_states=False,
+        speaks=False,
+    )
+    assert set(request.req.sampling_params.stop_token_ids) == {17, 23, 31}
 
 
 def test_empty_model_inputs_are_not_replaced_by_the_flat_state(monkeypatch):

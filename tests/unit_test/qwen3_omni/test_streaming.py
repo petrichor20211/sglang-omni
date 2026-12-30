@@ -59,6 +59,9 @@ class ByteTokenizer:
         self.special = special_token_ids or set()
         self.eos_token_id = eos_token_id
 
+    def get_added_vocab(self) -> dict[str, int]:
+        return {self.vocab[token].decode(): token for token in self.special}
+
     def decode(self, ids, skip_special_tokens: bool = False) -> str:
         chunks: list[bytes] = []
         for tid in ids:
@@ -522,6 +525,42 @@ def test_streaming_final_result_drops_full_text_to_avoid_duplication():
     assert "usage" in final_data
     assert final_data.get("finish_reason") == "stop"
     assert final_data["spec_tokens_details"] == SPEC_TOKENS_DETAILS
+
+
+@pytest.mark.parametrize(
+    ("output_ids", "finish_reason", "expected"),
+    [
+        ([1, 2, 3, 4], "stop", "<think> x</think><tool_call>"),
+        ([1, 4, 3], "length", "<think><|im_end|><tool_call>"),
+        ([4], "stop", ""),
+        ([1, 5, 3, 5], "stop", "<think><|endoftext|><tool_call>"),
+    ],
+)
+def test_raw_chat_keeps_special_tokens_except_terminal_eos(
+    output_ids: list[int], finish_reason: str, expected: str
+) -> None:
+    tokenizer = ByteTokenizer(
+        vocab={
+            1: b"<think>",
+            2: b" x</think>",
+            3: b"<tool_call>",
+            4: b"<|im_end|>",
+            5: b"<|endoftext|>",
+        },
+        special_token_ids={1, 3, 4, 5},
+    )
+    scheduler = StreamingDetokenizeScheduler(tokenizer=tokenizer, eos_token_id=4)
+    payload = payload_with_output_ids(stream=False, output_ids=output_ids)
+    payload.request.params["skip_special_tokens"] = False
+    payload.data["engine_outputs"]["thinker"]["finish_reason"] = finish_reason
+    scheduler.on_new_request("req-1", payload)
+
+    [result] = drain_outbox(scheduler)
+    assert result.data.data["skip_special_tokens"] is False
+    assert result.data.data["text"] == expected
+    assert result.data.data["events"][0]["payload"]["text"] == expected
+    assert result.data.data["finish_reason"] == finish_reason
+    assert result.data.data["usage"]["completion_tokens"] == len(output_ids)
 
 
 def test_non_streaming_final_result_keeps_full_text():

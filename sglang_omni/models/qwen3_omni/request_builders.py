@@ -16,6 +16,7 @@ from sglang.srt.tokenizer.tiktoken_tokenizer import TiktokenTokenizer
 from transformers import PreTrainedTokenizerBase
 
 from sglang_omni.models.qwen3_omni.components.talker_prefill import TalkerPrefillBuilder
+from sglang_omni.models.qwen3_omni.merge import raw_stop_token_ids
 from sglang_omni.models.qwen3_omni.mrope_positions import talker_can_use_linear_mrope
 from sglang_omni.models.qwen3_omni.payload_types import (
     NO_SPEECH,
@@ -842,6 +843,13 @@ def build_sglang_thinker_request(
     repetition_penalty = params.get("repetition_penalty", 1.0)
     stop = params.get("stop") or []
     stop_token_ids = params.get("stop_token_ids") or []
+    if params.get("skip_special_tokens") is False:
+        if tokenizer is None or isinstance(tokenizer, TiktokenTokenizer):
+            raise ValueError("Raw Qwen3-Omni output requires the model's HF tokenizer")
+        else:
+            stop_token_ids = sorted(raw_stop_token_ids(tokenizer).union(stop_token_ids))
+    else:
+        pass
     seed = resolve_seed(params)
 
     # Build SGLang SamplingParams and normalize

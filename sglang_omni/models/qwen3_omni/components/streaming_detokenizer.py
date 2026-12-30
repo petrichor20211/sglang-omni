@@ -69,6 +69,7 @@ def build_decode_result(
 ) -> dict:
     state = Qwen3OmniPipelineState.from_dict(payload.data)
     thinker_out = thinker_output(state)
+    skip_special_tokens = payload.request.params.get("skip_special_tokens", True)
     step = int(thinker_out.get("step") or len(thinker_out.get("output_ids", [])))
     events = list(
         decode_events(
@@ -77,6 +78,7 @@ def build_decode_result(
             tokenizer=tokenizer,
             eos_token_id=eos_token_id,
             step=step,
+            skip_special_tokens=skip_special_tokens,
         )
     )
     result: dict = {"events": [event_to_dict(event) for event in events]}
@@ -98,7 +100,9 @@ def build_decode_result(
     elif "text" not in result:
         output_ids = thinker_out.get("output_ids")
         if isinstance(output_ids, list) and output_ids:
-            result["text"] = tokenizer.decode(output_ids, skip_special_tokens=True)
+            result["text"] = tokenizer.decode(
+                output_ids, skip_special_tokens=skip_special_tokens
+            )
             result.setdefault("modality", "text")
         else:
             pass
@@ -115,6 +119,15 @@ def build_decode_result(
             result.setdefault(key, value)
         else:
             pass
+    if (
+        not skip_special_tokens
+        and not is_streaming
+        and thinker_out.get("is_final")
+        and final_event is not None
+    ):
+        result["skip_special_tokens"] = False
+    else:
+        pass
     completion_ids = thinker_out.get("output_ids") or []
     prompt_tokens = prompt_token_count(state)
     result.setdefault(

@@ -226,6 +226,15 @@ class Client:
             pass
 
         result = await self.coordinator.submit(req_id, omni_request)
+        if request.extra_params.get("skip_special_tokens") is False and (
+            not isinstance(result, dict)
+            or result.get("skip_special_tokens") is not False
+            or not isinstance(result.get("text"), str)
+            or result.get("finish_reason") not in ("stop", "length")
+        ):
+            raise ClientError("Decoder did not confirm raw text and finish reason")
+        else:
+            pass
         yield self.result_builder(req_id, result)
 
     # ------------------------------------------------------------------

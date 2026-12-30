@@ -1104,7 +1104,18 @@ def register_chat_completions(app: FastAPI) -> None:
         model = req.model or default_model
 
         beam_width = req.effective_beam_width or 1
-        if beam_width > 1 and req.stream:
+        if not req.skip_special_tokens and (
+            "Qwen3OmniMoeForConditionalGeneration" not in app.state.architectures
+            or req.stream
+            or (req.modalities or ["text"]) != ["text"]
+            or req.stop
+            or beam_width > 1
+        ):
+            raise HTTPException(
+                status_code=400,
+                detail="skip_special_tokens=false requires non-streaming Qwen3-Omni text output without stop strings or beam search",
+            )
+        elif beam_width > 1 and req.stream:
             raise HTTPException(
                 status_code=400,
                 detail="beam_width > 1 returns final text only; set stream to false",
@@ -1254,7 +1265,11 @@ async def chat_non_stream(
             )
         ],
         usage=usage,
-        sglext=build_sglext(req.return_spec_tokens_details, result.spec_tokens_details),
+        sglext=build_sglext(
+            req.return_spec_tokens_details,
+            result.spec_tokens_details,
+            skip_special_tokens=None if req.skip_special_tokens else False,
+        ),
     )
 
     return JSONResponse(content=response.model_dump())
@@ -1584,6 +1599,7 @@ def build_chat_generate_request(req: ChatCompletionRequest) -> GenerateRequest:
         ("talker_repetition_penalty", req.talker_repetition_penalty),
         ("talker_max_new_tokens", req.talker_max_new_tokens),
         ("enable_thinking", req.enable_thinking),
+        ("skip_special_tokens", None if req.skip_special_tokens else False),
     ):
         if value is not None:
             extra_params[field_name] = value

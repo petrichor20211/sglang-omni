@@ -11,6 +11,7 @@ import struct
 from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any, Literal
+from unittest.mock import AsyncMock
 
 import httpx
 import numpy as np
@@ -1527,6 +1528,36 @@ def test_chat_returns_token_logprobs_in_message_order() -> None:
     choice = response.json()["choices"][0]
     assert choice["message"]["content"] == "Hello!"
     assert choice["logprobs"] == {"content": entries}
+
+
+def test_raw_chat_forwards_decode_option_only_for_buffered_qwen3_omni_text() -> None:
+    messages = [{"role": "user", "content": "count"}]
+    body = {"messages": messages, "skip_special_tokens": False}
+    request = build_chat_generate_request(ChatCompletionRequest.model_validate(body))
+    assert Client.build_omni_request(request).params["skip_special_tokens"] is False
+
+    coordinator = AsyncMock()
+    result = {"text": "<think>1</think><tool_call>", "finish_reason": "stop"}
+    coordinator.submit.return_value = result
+    client = TestClient(
+        create_app(
+            Client(coordinator), architectures=["Qwen3OmniMoeForConditionalGeneration"]
+        )
+    )
+    endpoint = "/v1/chat/completions"
+    assert "sglext" not in client.post(endpoint, json={"messages": messages}).json()
+    assert client.post(endpoint, json=body).status_code == 500
+    coordinator.submit.return_value = {"text": "plain", "skip_special_tokens": False}
+    assert client.post(endpoint, json=body).status_code == 500
+    coordinator.submit.return_value = {**result, "skip_special_tokens": False}
+    response = client.post(endpoint, json=body)
+    assert response.status_code == 200
+    assert response.json()["sglext"] == {"skip_special_tokens": False}
+    assert response.json()["choices"][0]["message"]["content"] == result["text"]
+    for options in ({"stream": True}, {"modalities": ["audio"]}, {"stop": "</think>"}):
+        assert client.post(endpoint, json={**body, **options}).status_code == 400
+    other = TestClient(create_app(Client(coordinator)))
+    assert other.post(endpoint, json=body).status_code == 400
 
 
 def test_chat_answer_excludes_the_matched_stop_string() -> None:
